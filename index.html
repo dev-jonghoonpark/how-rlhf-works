@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RLHF — 사람의 선택을 점수로 바꾸기</title>
+<meta name="description" content="InstructGPT(Ouyang et al., NeurIPS 2022)의 RLHF를 브라우저에서 직접 계산하며 배우는 인터랙티브 교육 자료. 사전학습과 SFT, Bradley–Terry 보상 모델 학습, PPO, KL β와 보상 해킹, ptx와 정렬 세금, 1.3B가 175B를 이긴 결과, DPO의 닫힌 해까지.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+:root{
+  color-scheme: light;
+  --surface-1:#fcfcfb;
+  --page:#f9f9f7;
+  --text-primary:#0b0b0b;
+  --text-secondary:#52514e;
+  --muted:#898781;
+  --grid:#e1e0d9;
+  --axis:#c3c2b7;
+  --border:rgba(11,11,11,0.10);
+  --s1:#2a78d6;
+  --s2:#eb6834;
+  --s3:#1baf7a;
+  --s4:#8b5cf6;
+  --s8:#e34948;
+  --warn:#fab219;
+  --good:#0ca30c;
+  --wash:rgba(42,120,214,0.08);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --surface-1:#1a1a19;
+  --page:#0d0d0d;
+  --text-primary:#ffffff;
+  --text-secondary:#c3c2b7;
+  --muted:#898781;
+  --grid:#2c2c2a;
+  --axis:#383835;
+  --border:rgba(255,255,255,0.10);
+  --s1:#3987e5;
+  --s2:#d95926;
+  --s3:#199e70;
+  --s4:#a78bfa;
+  --s8:#e66767;
+  --warn:#fab219;
+  --good:#0ca30c;
+  --wash:rgba(57,135,229,0.14);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%; scroll-behavior:smooth}
+body{
+  margin:0; background:var(--page); color:var(--text-primary);
+  font-family:system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  font-size:16px; line-height:1.75; letter-spacing:-0.01em;
+}
+.wrap{max-width:880px;margin:0 auto;padding:0 16px 120px}
+header.hero{padding:56px 0 28px;border-bottom:1px solid var(--border);margin-bottom:8px}
+h1{font-size:clamp(28px,5.2vw,42px);line-height:1.25;margin:0 0 12px;letter-spacing:-0.03em}
+.sub{color:var(--text-secondary);font-size:17px;margin:0}
+.kicker{font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 10px}
+h2{font-size:clamp(21px,3.4vw,27px);margin:56px 0 6px;letter-spacing:-0.02em;line-height:1.3}
+h3{font-size:18px;margin:34px 0 6px;letter-spacing:-0.015em}
+p{margin:12px 0}
+ul,ol{margin:12px 0;padding-left:22px}
+li{margin:6px 0}
+strong{font-weight:650}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.9em;background:var(--wash);padding:1px 5px;border-radius:4px}
+a{color:var(--s1)}
+.demo{background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:18px;margin:24px 0}
+.demo h4{margin:0 0 2px;font-size:15px;color:var(--text-primary);font-weight:650}
+.demo .cap{color:var(--muted);font-size:13px;margin:0 0 14px;line-height:1.6}
+canvas{display:block;width:100%;border-radius:8px;background:var(--surface-1);touch-action:manipulation}
+.ctrls{display:flex;flex-wrap:wrap;gap:14px 22px;margin:14px 0 4px;align-items:flex-end}
+.ctrl{flex:1 1 210px;min-width:170px}
+.ctrl label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--text-secondary);margin-bottom:4px;gap:10px}
+.ctrl label b{font-variant-numeric:tabular-nums;color:var(--text-primary);font-weight:650;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--s1);height:22px;margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary);transition:background .12s}
+button:hover{background:var(--wash)}
+button[aria-pressed=true]{background:var(--wash);border-color:var(--s1)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--text-secondary);margin:10px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.readout{display:flex;flex-wrap:wrap;gap:8px 26px;margin-top:12px;font-size:13px;color:var(--text-secondary)}
+.readout b{display:block;font-size:19px;color:var(--text-primary);font-weight:650;line-height:1.3;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+.eq{background:var(--surface-1);border:1px solid var(--border);border-left:3px solid var(--s1);
+  border-radius:0 10px 10px 0;padding:14px 18px;margin:18px 0;overflow-x:auto;text-align:center}
+.eq .note{display:block;font-size:12.5px;color:var(--muted);margin:6px 0 0;line-height:1.55;text-align:left}
+.tw{overflow-x:auto;margin:18px 0;border:1px solid var(--border);border-radius:12px;background:var(--surface-1)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 13px;text-align:left;border-bottom:1px solid var(--border);vertical-align:middle}
+th{font-weight:650;font-size:12.5px;color:var(--text-secondary);background:var(--page)}
+tr:last-child td{border-bottom:none}
+td.num,th.num{font-variant-numeric:tabular-nums;text-align:right}
+td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.note{border-left:3px solid var(--axis);padding:2px 0 2px 16px;margin:18px 0;color:var(--text-secondary);font-size:14.5px}
+.key{border:1px solid var(--border);border-left:3px solid var(--s2);background:var(--surface-1);
+  border-radius:0 10px 10px 0;padding:14px 18px;margin:20px 0}
+.key .lbl{font-size:11.5px;font-weight:700;letter-spacing:0.1em;color:var(--s2);display:block;margin-bottom:4px}
+.key p{margin:0}
+nav.toc{background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:18px 22px;margin:26px 0}
+nav.toc ol{margin:6px 0 0;padding-left:20px;font-size:14.5px}
+nav.toc a{text-decoration:none;color:var(--text-primary)}
+nav.toc a:hover{color:var(--s1)}
+.q{border:1px solid var(--border);border-radius:10px;background:var(--surface-1);padding:16px 18px;margin:14px 0}
+.q h4{margin:0 0 8px;font-size:15px;color:var(--text-primary)}
+.q .opt{display:flex;gap:9px;align-items:flex-start;padding:7px 10px;border:1px solid var(--border);
+  border-radius:8px;margin:6px 0;cursor:pointer;font-size:14px;transition:border-color .12s}
+.q .opt:hover{border-color:var(--s1)}
+.q .opt input{margin-top:5px;accent-color:var(--s1)}
+.q .opt.correct{border-color:var(--good);background:rgba(12,163,12,0.08)}
+.q .opt.wrong{border-color:var(--s8);background:rgba(227,73,72,0.07)}
+.q .expl{display:none;font-size:13.5px;color:var(--text-secondary);border-left:3px solid var(--good);
+  padding:2px 0 2px 12px;margin-top:10px;line-height:1.65}
+.q .expl.bad{border-left-color:var(--s8)}
+.q .expl.show{display:block}
+.quiz-score{font-size:15px;font-weight:700;margin-top:14px}
+.tog{position:fixed;top:14px;right:14px;z-index:10;border-radius:999px;padding:7px 13px;
+  background:var(--surface-1);border:1px solid var(--border);font-size:12.5px}
+footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--border);color:var(--muted);font-size:13px}
+footer a{color:var(--text-secondary)}
+.refs{font-size:13px;color:var(--text-secondary);line-height:1.7}
+.easy{background:var(--surface-1);border:1px solid var(--border);border-left:3px solid var(--s3);border-radius:0 14px 14px 0;padding:18px 20px;margin:24px 0}
+.easy .lbl{font-size:11.5px;font-weight:700;letter-spacing:0.1em;color:var(--s3);display:block;margin-bottom:2px}
+.easy h3{margin:0 0 8px}
+.easy ol{padding-left:20px}
+.easy .big{font-size:17px;text-align:center;margin:10px 0;font-weight:650}
+.sw{display:grid;grid-template-columns:150px 1fr 64px;gap:8px 10px;align-items:center;font-size:13px;margin-top:12px}
+.sw .bar{position:relative;height:18px;background:var(--page);border:1px solid var(--border);border-radius:4px}
+.sw .bar i{position:absolute;top:0;bottom:0;border-radius:3px}
+.sw .bar:after{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--axis)}
+.sw b{font-variant-numeric:tabular-nums;text-align:right}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:640px){.split{grid-template-columns:1fr}}
+.split h5{margin:4px 0 0;font-size:13px;color:var(--text-secondary);font-weight:650}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;margin:16px 0;justify-content:center}
+.flow span{border:1px solid var(--border);background:var(--surface-1);border-radius:8px;padding:5px 10px;font-weight:600}
+.flow em{color:var(--muted);font-style:normal}
+sup.fn{font-size:0.72em;line-height:0;margin-left:1px}
+sup.fn a{text-decoration:none;font-weight:700;padding:0 2px}
+.footnotes{margin-top:64px;padding-top:18px;border-top:1px solid var(--border);font-size:14.5px;color:var(--text-secondary)}
+.footnotes h2{font-size:18px;margin:0 0 10px;color:var(--text-primary)}
+.footnotes ol{padding-left:22px}
+.footnotes li:target{background:var(--wash);border-radius:8px}
+.footnotes p{margin:10px 0}
+.footnotes .tw{font-size:13.5px}
+.footnotes .back{text-decoration:none;margin-left:4px}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--wash);color:var(--s1);margin-left:6px;vertical-align:2px}
+@media (max-width:640px){.tog{position:absolute}}
+/* 이 페이지 전용 */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:640px){.split{grid-template-columns:1fr}}
+.split h5{margin:4px 0 4px;font-size:13px;color:var(--text-secondary);font-weight:650}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;margin:16px 0;justify-content:center}
+.flow span{border:1px solid var(--border);background:var(--surface-1);border-radius:8px;padding:5px 10px;font-weight:600}
+.flow em{color:var(--muted);font-style:normal}
+.resp{border:1px solid var(--border);border-radius:10px;background:var(--page);padding:12px 14px;margin-top:12px;font-size:14px;line-height:1.7;min-height:48px}
+.resp .meta{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-variant-numeric:tabular-nums}
+.resp .prompt{color:var(--text-secondary)}
+select{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)}
+.sel{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;color:var(--text-secondary);margin-top:12px}
+canvas.click{cursor:pointer}
+</style>
+</head>
+<body>
+<button class="tog" id="themeBtn" type="button">◐ 다크</button>
+<div class="wrap">
+<header class="hero">
+  <p class="kicker">정렬 · Ouyang et al. (NeurIPS 2022) · InstructGPT</p>
+  <h1>RLHF — 사람의 선택을 점수로 바꾸기</h1>
+  <p class="sub">GPT-3는 웹 문서의 다음 말을 맞히도록 배웠습니다. “개구리 이야기를 써 줘”라고 하면 이야기 대신 비슷한 지시문을 줄줄이 이어 쓰기도 합니다. 웹에는 그런 목록이 흔하니까요. InstructGPT 논문은 이 간극을 사람의 피드백으로 메웠습니다. 사람에게 정답을 쓰게 하는 데서 멈추지 않고 <strong>모델이 낸 답 중 나은 쪽을 고르게</strong> 하고, 그 비교를 점수로 바꾼 <strong>보상 모델</strong>을 최대화하되, 출발한 모델에서 <strong>너무 멀어지지 않게(KL)</strong> 붙잡습니다. 이 페이지는 응답 60개짜리 장난감 세계에서 그 세 단계를 전부 브라우저로 돌려 봅니다.</p>
+</header>
+
+<div class="key"><span class="lbl">핵심 메시지</span>
+<p>사람은 정답을 쓰는 대신 둘 중 나은 쪽을 고르고, 그 비교를 점수로 바꾼 보상 모델을 최대화하되 원래 모델에서 너무 멀어지지 않게(KL) 붙잡는다. 이렇게 붙잡은 목적함수의 최적해는 \(\pi_{\text{SFT}}\cdot e^{r/\beta}\)라는 닫힌 꼴이라서, 보상 모델이 틀린 곳까지 그대로 따라가고(β가 작을수록 더), DPO는 같은 목적을 보상 모델 없이 한 번에 푼다.</p>
+</div>
+
+<nav class="toc">
+  <strong>학습 경로</strong>
+  <ol>
+    <li><a href="#s1">다음 말 맞히기 ≠ 지시 따르기</a></li>
+    <li><a href="#s2">SFT: 사람이 쓴 답을 흉내 내기</a></li>
+    <li><a href="#s3">쓰는 대신 고르기: Bradley–Terry</a></li>
+    <li><a href="#s4">비교를 점수로: 보상 모델 학습</a></li>
+    <li><a href="#s5">보상을 올린다: PPO</a></li>
+    <li><a href="#s6">β와 보상 해킹</a></li>
+    <li><a href="#s7">ptx와 정렬 세금</a></li>
+    <li><a href="#s8">결과: 1.3B가 175B를 이긴다</a></li>
+    <li><a href="#s9">DPO: 같은 목적함수의 닫힌 해</a></li>
+    <li><a href="#s10">확인 퀴즈</a></li>
+  </ol>
+</nav>
+
+<div class="easy"><span class="lbl">이 페이지의 장난감 세계</span>
+<h3>프롬프트 하나, 응답 60개</h3>
+<p>프롬프트는 “개구리에 관한 이야기를 써 줘.” 하나뿐입니다. 응답은 두 가지 성질로 정해집니다. <strong>지시 따름 q</strong>(0, 0.2, …, 1의 6단계: 0이면 다른 지시문을 이어 쓰고, 1이면 제대로 된 이야기)와 <strong>길이 L</strong>(1~10문장)입니다. 6 × 10 = 60개의 응답 각각에 실제 문장이 붙어 있어서 클릭하거나 뽑아서 읽어 볼 수 있습니다.</p>
+<p>라벨러가 속으로 매기는 진짜 선호는 다음 식으로 정했습니다. 모델은 이 식을 볼 수 없고, 라벨러의 선택을 통해서만 알 수 있습니다.</p>
+<p class="big">\(u^*(q, L) = 4q - 0.12\,(L-6)^2\)</p>
+<p>지시를 잘 따를수록 좋고, 길이는 6문장 언저리가 가장 좋습니다. 논문의 RL 환경도 “프롬프트를 보여 주고, 응답 하나를 받고, 보상을 주고 끝나는” <strong>밴딧</strong> 환경입니다(3.5절). 그래서 응답 하나를 행동 하나로 보는 이 축소판은 구조가 같고, 규모만 다릅니다. 이 세계의 숫자(β, γ 등)는 논문 값과 단위가 다르니 크기 비교는 하지 마세요. 논문 숫자는 따로 표시합니다.</p>
+</div>
+
+<!-- ───────── 1 ───────── -->
+<h2 id="s1">1. 다음 말 맞히기 ≠ 지시 따르기</h2>
+<p>논문 1절의 진단은 한 문장입니다. 대형 언어 모델의 학습 목표인 “인터넷 웹 페이지의 다음 토큰 예측”은 “사용자의 지시를 도움이 되고 안전하게 따르라”는 목표와 <strong>다르다</strong>. 저자들은 이것을 언어 모델링 목표가 <em>misaligned</em>되어 있다고 부릅니다. 모델을 키운다고 이 차이가 저절로 사라지지 않는다는 것이 초록의 첫 문장이기도 합니다.</p>
+<p>논문 그림 8에 이 차이가 그대로 나옵니다. 프랑스어로 “개구리 이야기를 써 줘”라고 했을 때 GPT-3 175B는 이야기를 쓰지 않고 “~에 관한 이야기를 써 줘”라는 지시문을 세 개 더 이어 썼습니다. 웹에서는 지시문 다음에 또 지시문이 나오는 목록이 흔하므로, 다음 말 맞히기로 보면 틀린 답이 아닙니다.</p>
+
+<div class="demo">
+  <h4>데모 1 · 사전학습 모델이 내는 답 vs 사람이 원하는 답</h4>
+  <p class="cap">왼쪽은 사전학습 모델의 응답 분포 \(\pi_{\text{pre}}\)(진할수록 확률이 큼), 오른쪽은 라벨러의 진짜 선호 \(u^*\)(파랑 = 좋음, 주황 = 나쁨)입니다. 칸을 클릭하면 그 응답을 읽을 수 있고, 온도 T로 분포를 날카롭게 하거나 펼칠 수 있습니다.</p>
+  <div class="split">
+    <div><h5>사전학습 모델 π<sub>pre</sub>(y | x)</h5><canvas id="d1a" class="click" height="230"></canvas></div>
+    <div><h5>라벨러의 진짜 선호 u*(y)</h5><canvas id="d1b" class="click" height="230"></canvas></div>
+  </div>
+  <div class="ctrls">
+    <div class="ctrl"><label>샘플링 온도 T <b id="d1tv"></b></label><input type="range" id="d1t" min="0.3" max="2" step="0.01" value="1"></div>
+  </div>
+  <div class="btns">
+    <button type="button" id="d1s">π<sub>pre</sub>에서 하나 뽑기</button>
+    <button type="button" id="d1m">가장 그럴듯한 답</button>
+    <button type="button" id="d1best">가장 좋은 답</button>
+  </div>
+  <div class="resp" id="d1r"></div>
+  <div class="readout" id="d1out"></div>
+</div>
+<p>가장 그럴듯한 답은 지시문 목록이고, 가장 좋은 답(q = 1, 6문장)은 확률 순위로 한참 뒤에 있습니다. 온도를 낮추면 분포가 가장 그럴듯한 쪽으로 더 몰릴 뿐 좋은 답 쪽으로 가지 않습니다. 디코딩을 바꾸는 것으로는 안 되고, <strong>분포 자체</strong>를 옮겨야 합니다. 논문은 그 일을 세 단계로 합니다(그림 2).</p>
+<div class="flow"><span>① SFT: 시연을 흉내</span><em>→</em><span>② RM: 비교로 보상 모델 학습</span><em>→</em><span>③ PPO: 보상 최대화 + KL</span></div>
+
+<!-- ───────── 2 ───────── -->
+<h2 id="s2">2. SFT: 사람이 쓴 답을 흉내 내기</h2>
+<p>첫 단계는 평범한 지도 학습입니다. 라벨러가 프롬프트에 대한 바람직한 답(<strong>시연</strong>)을 직접 쓰고, GPT-3를 그 답의 교차 엔트로피로 미세조정합니다. 논문의 SFT 데이터는 약 1만 3천 개 프롬프트(라벨러 작성 11,295개 + API 고객 1,430개, 표 6)이고, 16 에폭, 코사인 학습률 감쇠, residual dropout 0.2로 학습했습니다(3.5절).</p>
+<div class="eq">
+  $$\mathcal L_{\text{SFT}}(\phi) = -\,\mathbb E_{(x,\,y)\sim D_{\text{demo}}}\big[\log \pi_\phi(y\mid x)\big]$$
+  <span class="note">시연 y의 로그 가능도를 최대화. 이 페이지에서는 사전학습 로짓에서 출발해 응답 60개의 로짓을 직접 학습합니다.</span>
+</div>
+<p>장난감 세계의 라벨러 시연은 지시를 대체로 잘 따르지만(q = 0.6~1) <strong>짧습니다</strong>(주로 2~4문장). 직접 쓰는 데는 품이 들기 때문입니다. 라벨러가 고를 때 좋아하는 길이는 6문장인데도요.</p>
+
+<div class="demo">
+  <h4>데모 2 · SFT를 16 에폭 학습하기</h4>
+  <p class="cap">시연 n개(학습용)로 학습하고, 따로 뽑은 시연 400개로 검증 손실을 잽니다. 오른쪽 격자의 점은 학습 시연이 있는 칸입니다. 한 에폭은 전체 배치 경사 하강 10스텝입니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>학습 시연 수 n <b id="d2nv"></b></label><input type="range" id="d2n" min="4" max="200" step="1" value="12"></div>
+    <div class="ctrl"><label>에폭 <b id="d2ev"></b></label><input type="range" id="d2e" min="0" max="16" step="1" value="16"></div>
+  </div>
+  <div class="btns"><button type="button" id="d2play">▶ 0에폭부터 재생</button><button type="button" id="d2new">새 시연 뽑기</button></div>
+  <div class="split">
+    <div><h5>에폭별 검증 손실과 E[u*]</h5><canvas id="d2c" height="230"></canvas></div>
+    <div><h5>지금의 π<sub>SFT</sub></h5><canvas id="d2h" height="230"></canvas></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--s2)"></i>검증 교차 엔트로피(왼쪽 축)</span><span><i style="background:var(--s1)"></i>E[u*] 사람 선호(오른쪽 축)</span><span><i style="background:var(--muted)"></i>시연 자체의 E[u*]</span></div>
+  <div class="readout" id="d2out"></div>
+</div>
+<p>n = 12로 두면 검증 손실은 1에폭 근처에서 바닥을 찍고 다시 오르는데, 사람 선호 E[u*]는 계속 오릅니다. 논문도 같은 것을 보고했습니다. SFT 모델은 1에폭 뒤 검증 손실로는 과적합하지만, 더 오래 학습할수록 RM 점수와 사람 선호는 좋아져서 최종 모델은 RM 점수로 골랐습니다(3.5절). 과적합이 시연 칸에 확률을 몰아주는 일인데, 그 칸들이 모두 좋은 답이기 때문입니다.</p>
+<p>그리고 한계도 보입니다. n을 200까지 올려도 E[u*]는 <strong>시연 자체의 점수</strong>(회색 점선)를 넘지 못합니다. 흉내 내기의 천장은 흉내 내는 대상입니다. 시연이 짧으면 모델도 짧게 씁니다.</p>
+
+<!-- ───────── 3 ───────── -->
+<h2 id="s3">3. 쓰는 대신 고르기: Bradley–Terry</h2>
+<p>좋은 답을 쓰는 것보다 두 답 중 나은 쪽을 알아보는 것이 훨씬 쉽습니다. Christiano 외(2017)는 이 점을 출발점으로 삼았습니다. 사람이 시범을 보일 수는 없어도 <strong>알아볼 수는 있는</strong> 행동(예: 시뮬레이션 로봇의 백플립)을 사람의 비교만으로 가르쳤고, 백플립은 질문 900개, 1시간이 채 안 걸렸습니다(3.2절). 피드백은 에이전트 상호작용의 1%도 안 되는 분량이었습니다(초록).</p>
+<p>비교를 숫자로 바꾸는 모델이 <strong>Bradley–Terry</strong>입니다. 각 답에 숨은 점수 r이 있고, 사람이 a를 b보다 고를 확률은 점수 차의 시그모이드라고 가정합니다.</p>
+<div class="eq">
+  $$P(a \succ b) = \frac{e^{r(a)}}{e^{r(a)} + e^{r(b)}} = \sigma\big(r(a) - r(b)\big)$$
+  <span class="note">Christiano 외(2017) 식 (1), DPO 논문 식 (1). 확률은 점수 <strong>차</strong>에만 의존하므로 모든 r에 같은 상수를 더해도 변하지 않습니다. 이 사실이 4절(편향 맞추기)과 9절(DPO)에서 다시 쓰입니다.</span>
+</div>
+<p>장난감 라벨러는 \(P(a\succ b) = \sigma\big(s\,(u^*(a)-u^*(b))\big)\)로 고릅니다. s는 라벨러가 얼마나 일관된지를 정합니다. 논문 3.4절에 따르면 학습용 라벨러끼리는 72.6 ± 1.5%, 학습에 참여하지 않은 라벨러끼리는 77.3 ± 1.3% 일치했습니다. 이 페이지는 SFT가 낸 답들의 쌍에서 두 라벨러의 일치율이 정확히 72.6%가 되도록 s를 맞췄습니다.</p>
+
+<div class="demo">
+  <h4>데모 3 · 두 답을 비교하는 라벨러</h4>
+  <p class="cap">격자를 클릭하면 A와 B가 번갈아 바뀝니다. “라벨러 40명에게 묻기”는 같은 쌍을 40명에게 보여 주고 표를 셉니다(논문의 라벨러 팀이 약 40명이었습니다, 3.4절). 아래 그래프는 s에 따른 두 라벨러의 일치율입니다.</p>
+  <div class="split">
+    <div><canvas id="d3g" class="click" height="230"></canvas></div>
+    <div><canvas id="d3c" height="230"></canvas></div>
+  </div>
+  <div class="ctrls">
+    <div class="ctrl"><label>라벨러 일관성 s <b id="d3sv"></b></label><input type="range" id="d3s" min="0.2" max="5" step="0.01" value="1.34"></div>
+  </div>
+  <div class="btns"><button type="button" id="d3ask">라벨러 40명에게 묻기</button><button type="button" id="d3fit">s를 72.6%에 맞추기</button></div>
+  <div class="resp" id="d3r"></div>
+  <div class="readout" id="d3out"></div>
+</div>
+<p>A와 B의 u* 차이가 작으면 라벨러 표가 거의 반반으로 갈립니다. 그래도 수천 쌍을 모으면 평균적인 경향은 뚜렷해집니다. 72.6%라는 일치율은 낮아 보이지만, Stiennon 외(2020)의 요약 과제에서 연구자끼리의 일치율도 73 ± 4%였습니다(논문 3.4절). Christiano 외는 아예 “사람이 10% 확률로 무작위로 답한다”는 항을 모델에 넣었습니다. 보상 차가 아무리 커도 실수 확률이 0이 되지 않기 때문입니다(2.2.3절).</p>
+
+<!-- ───────── 4 ───────── -->
+<h2 id="s4">4. 비교를 점수로: 보상 모델 학습</h2>
+<p>보상 모델(RM)은 프롬프트와 응답을 받아 스칼라 하나를 내는 모델입니다. 논문은 SFT 모델에서 마지막 언임베딩 층을 떼고 스칼라 출력을 달았고, 6B 크기만 썼습니다. 175B RM은 학습이 불안정했고 PPO의 가치 함수로 쓰기에도 부담이 컸기 때문입니다(3.5절, 부록 C.2). Bradley–Terry 가능도를 최대화하는 것이 곧 RM의 손실입니다.</p>
+<div class="eq">
+  $$\text{loss}(\theta) = -\frac{1}{\binom{K}{2}}\;\mathbb E_{(x,\,y_w,\,y_l)\sim D}\Big[\log \sigma\big(r_\theta(x, y_w) - r_\theta(x, y_l)\big)\Big]$$
+  <span class="note">InstructGPT 식 (1). y<sub>w</sub>는 선택된 답, y<sub>l</sub>은 밀린 답. 라벨러는 한 프롬프트에 대해 K = 4~9개의 답에 순위를 매기고, 그 순위에서 나오는 \(\binom K2\)개의 쌍을 <strong>한 배치 원소</strong>로 묶어 평균합니다.</span>
+</div>
+<p>왜 쌍을 풀어서 섞지 않을까요? 같은 프롬프트에서 나온 쌍들은 서로 강하게 상관되어 있어서, 섞어 버리면 응답 하나가 K − 1번의 갱신에 쓰이고 RM이 한 에폭 만에 과적합했다고 합니다(3.5절, 각주 5). 묶으면 응답마다 순전파가 한 번이면 되므로(쌍마다 하면 \(\binom K2\)번) 계산도 훨씬 쌉니다. RM은 1에폭, 배치 64 프롬프트로 학습했고, K = 9면 한 배치에 쌍이 최대 64 × 36 = 2,304개입니다(부록 C.2).</p>
+
+<div class="demo">
+  <h4>데모 4 · 순위 데이터로 보상 모델 학습하기</h4>
+  <p class="cap">과제마다 SFT 모델에서 답 K개를 뽑고, 3절의 라벨러가 순위를 매깁니다(같은 답끼리의 쌍은 버림, 부록 C.2의 “ties were dropped”). 보상 모델은 \(r(y) = w_q\,q + w_L\,(L/10)\)인 선형 모델이고, 식 (1)을 경사 하강으로 줄입니다. 오른쪽 격자는 학습된 보상입니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>한 과제의 답 수 K <b id="d4kv"></b></label><input type="range" id="d4k" min="4" max="9" step="1" value="6"></div>
+    <div class="ctrl"><label>순위 과제 수(프롬프트 수) <b id="d4nv"></b></label><input type="range" id="d4n" min="20" max="600" step="10" value="300"></div>
+  </div>
+  <div class="btns"><button type="button" id="d4go">▶ 라벨링하고 학습</button><button type="button" id="d4new">새 라벨러 데이터</button></div>
+  <div class="split">
+    <div><h5>학습 중 정확도</h5><canvas id="d4c" height="230"></canvas></div>
+    <div><h5>학습된 보상 r(y)</h5><canvas id="d4h" height="230"></canvas></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--s1)"></i>학습 정확도</span><span><i style="background:var(--s2)"></i>검증 정확도</span><span><i style="background:var(--s3)"></i>진짜 u*로 맞힐 때의 정확도(천장)</span><span><i style="background:var(--muted)"></i>라벨러끼리 일치율 72.6%</span></div>
+  <div class="readout" id="d4out"></div>
+</div>
+<p>세 가지를 볼 수 있습니다.</p>
+<ul>
+  <li><strong>정확도의 천장</strong>은 100%가 아닙니다. 라벨이 잡음을 품고 있어서 진짜 u*로 맞혀도 82% 남짓입니다. 학습된 RM은 그 근처까지 갑니다. “라벨러끼리 일치율”(72.6%)이 더 낮은 것은 두 사람 모두 잡음을 품기 때문입니다. 논문의 RM 정확도는 72.4 ± 0.4%, 학습에 쓰지 않은 라벨러 그룹에 대해서는 69.6 ± 0.9%였습니다(4.1절).</li>
+  <li><strong>길이 가중치 w<sub>L</sub>가 양수</strong>입니다. SFT가 낸 답은 대부분 2~5문장이고, 그 범위에서는 길수록 진짜로 더 좋았기 때문입니다. 선형 RM은 이것을 “길수록 좋다”로 외삽합니다. 격자 오른쪽 끝(10문장)이 가장 진한 파랑인 이유입니다. Stiennon 외의 RM도 길이에 편향되어서, 요약을 짧게 만드는 개선 편집을 사람(76.4%)보다 덜 고른 62.6%만 선호했습니다(4.3절).</li>
+  <li>K를 키우면 같은 과제 수로 쌍이 \(\binom K2\)배로 늘어납니다. 라벨러가 답 하나를 더 읽는 비용으로 비교가 여러 개 생깁니다.</li>
+</ul>
+<p>Bradley–Terry 손실은 보상에 상수를 더해도 변하지 않으므로, 논문은 RL에 들어가기 전에 <strong>시연의 평균 보상이 0이 되도록</strong> 편향을 맞췄습니다(3.5절). 이 페이지도 그렇게 합니다. 이후 절은 K = 6, 과제 300개로 학습한 고정된 RM을 씁니다.</p>
+
+<!-- ───────── 5 ───────── -->
+<h2 id="s5">5. 보상을 올린다: PPO</h2>
+<p>이제 RM을 보상 함수로 삼아 SFT 모델을 강화학습으로 미세조정합니다. 환경은 무작위 프롬프트를 내밀고, 응답을 받으면 RM 점수를 주고 끝나는 밴딧입니다. 여기에 토큰마다 SFT 모델로부터의 <strong>KL 벌점</strong><sup class="fn" id="fnref1"><a href="#fn1">1</a></sup>을 붙여 RM의 과최적화를 막습니다(3.5절). 사전학습 기울기를 섞는 γ항까지 합친 목적함수가 논문의 식 (2)입니다.</p>
+<div class="eq">
+  $$\text{objective}(\phi) = \mathbb E_{(x,y)\sim D_{\pi_\phi^{\text{RL}}}}\Big[r_\theta(x,y) - \beta \log\frac{\pi^{\text{RL}}_\phi(y\mid x)}{\pi^{\text{SFT}}(y\mid x)}\Big] + \gamma\,\mathbb E_{x\sim D_{\text{pretrain}}}\big[\log \pi^{\text{RL}}_\phi(x)\big]$$
+  <span class="note">InstructGPT 식 (2). β는 KL 보상 계수, γ는 사전학습 손실 계수. γ = 0이면 “PPO”, γ &gt; 0이면 “PPO-ptx”이고 논문에서 InstructGPT는 PPO-ptx를 말합니다. 논문 값은 β = 0.02, γ = 27.8(부록 C.4).</span>
+</div>
+<p>γ는 7절에서 다루고 여기서는 γ = 0입니다. 장난감 세계에서는 정책을 \(\pi_\theta(y) \propto \pi_{\text{SFT}}(y)\,e^{\theta\cdot\phi(y)}\)로 둡니다. φ(y) = (q, L/10)이고 θ = 0이 곧 SFT 모델입니다. 보상이 φ의 선형 함수이므로 이 두 숫자짜리 정책족 안에 목적함수의 최적해가 정확히 들어 있습니다. 기울기를 계산하면 \(\nabla_\theta J = \mathrm{Cov}_{\pi_\theta}[\phi]\,(w - \beta\theta)\)라서 최적점은 \(\theta^* = w/\beta\)입니다(9절에서 이것이 일반적인 사실의 특수한 경우임을 봅니다).</p>
+<p>PPO는 이 목적을 샘플로 오릅니다. 정책에서 응답을 뽑고, 각 응답의 보상 \(r - \beta\log(\pi/\pi_{\text{SFT}})\)에서 평균을 뺀 어드밴티지로, 비율 \(\rho = \pi_\theta/\pi_{\text{old}}\)를 0.8~1.2 밖으로 밀지 않는 <strong>클립된</strong> 대리 목적을 올립니다. 배치 512, 미니배치 64 × 8, 내부 에폭 1, 클립 0.2는 논문 부록 C.4의 설정 그대로입니다(논문은 가치 함수를 RM에서 초기화해 쓰지만, 한 스텝짜리 밴딧이라 여기서는 배치 평균을 기준선으로 씁니다).</p>
+
+<div class="demo">
+  <h4>데모 5 · RM에 대해 PPO 돌리기</h4>
+  <p class="cap">왼쪽은 θ 평면입니다. 배경이 밝을수록 목적함수 \(J(\theta)=\mathbb E[r] - \beta\,\mathrm{KL}\)이 크고, ★가 정확한 최적점 w/β, 선이 PPO의 궤적입니다. 오른쪽은 지금 정책의 분포, 아래는 반복에 따른 RM 점수와 진짜 선호입니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>KL 계수 β <b id="d5bv"></b></label><input type="range" id="d5b" min="-1" max="1" step="0.01" value="0"></div>
+  </div>
+  <div class="btns"><button type="button" id="d5go">▶ PPO 실행</button><button type="button" id="d5reset">SFT로 되돌리기</button></div>
+  <div class="split">
+    <div><h5>θ 평면 (가로 θ<sub>q</sub>, 세로 θ<sub>L</sub>)</h5><canvas id="d5t" height="250"></canvas></div>
+    <div><h5>지금의 π<sub>θ</sub></h5><canvas id="d5h" height="250"></canvas></div>
+  </div>
+  <canvas id="d5c" height="190" style="margin-top:14px"></canvas>
+  <div class="legend"><span><i style="background:var(--s1)"></i>RM 점수 E[r] (SFT 대비)</span><span><i style="background:var(--s3)"></i>진짜 선호 E[u*] (SFT 대비)</span></div>
+  <div class="readout" id="d5out"></div>
+</div>
+<p>β = 1에서는 PPO가 20회도 안 되어 ★ 근처에 닿고, RM 점수와 진짜 선호가 함께 오릅니다. 정책은 q = 1 쪽으로, 길이는 4~5문장 쪽으로 옮겨 갑니다. SFT가 시연의 천장에 막혀 있던 것을, 비교로 배운 보상이 넘어선 것입니다. β를 0.3 근처로 낮추고 다시 돌려 보세요. 처음 열댓 번은 진짜 선호도 오르지만, 그 뒤로 RM 점수는 계속 오르는데 <strong>진짜 선호는 내려갑니다</strong>. 다음 절의 주제입니다.</p>
+
+<!-- ───────── 6 ───────── -->
+<h2 id="s6">6. β와 보상 해킹</h2>
+<p>RM은 사람 선호의 <strong>대리</strong>(proxy)입니다. 본 적 있는 답 근처에서는 맞지만, 정책이 RM이 본 적 없는 곳으로 가면 틀린 점수를 줍니다. 그리고 최적화는 RM이 틀린 곳 중 점수를 후하게 주는 곳을 정확히 찾아갑니다. KL 항은 정책이 SFT 근처, 즉 RM이 학습 때 본 분포 근처에 머물게 하는 끈입니다. Stiennon 외는 KL 항이 엔트로피 보너스 역할도 한다고 설명합니다(3.4절).</p>
+<p>장난감 세계에서는 PPO를 기다릴 필요가 없습니다. 최적 정책이 \(\pi_\beta \propto \pi_{\text{SFT}}\,e^{r/\beta}\)이므로 β마다 바로 계산됩니다.</p>
+
+<div class="demo">
+  <h4>데모 6 · β를 내리면 무슨 일이 생기나</h4>
+  <p class="cap">가로축은 정책이 SFT에서 떨어진 거리 KL(π<sub>β</sub> ‖ π<sub>SFT</sub>)(nat), 세로축은 SFT 대비 변화량입니다. β를 줄일수록 점이 오른쪽으로 갑니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>KL 계수 β <b id="d6bv"></b></label><input type="range" id="d6b" min="-1.5" max="1.3" step="0.01" value="0"></div>
+  </div>
+  <div class="split">
+    <div><h5>KL에 따른 RM 점수와 진짜 선호</h5><canvas id="d6c" height="240"></canvas></div>
+    <div><h5>π<sub>β</sub> ∝ π<sub>SFT</sub> · exp(r/β)</h5><canvas id="d6h" height="240"></canvas></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--s1)"></i>RM 점수 변화 Δ E[r]</span><span><i style="background:var(--s3)"></i>진짜 선호 변화 Δ E[u*]</span></div>
+  <div class="resp" id="d6r"></div>
+  <div class="readout" id="d6out"></div>
+</div>
+<p>β가 크면 SFT 그대로라 얻는 것이 없고, β ≈ 0.7에서 진짜 선호가 가장 높으며, β가 0에 가까워지면 정책은 RM의 최댓값인 “q = 1, 10문장” 한 칸으로 무너집니다. 그때의 진짜 선호는 SFT와 거의 같은 수준으로 돌아옵니다. RM 점수만 보면 계속 좋아지고 있었는데도요. 이것이 <strong>보상 해킹</strong>(reward over-optimization)입니다.</p>
+<p>논문들도 같은 모양을 봤습니다.</p>
+<ul>
+  <li>Stiennon 외 그림 5: 여러 KL 계수로 RM을 최적화했을 때, 가볍게 최적화하면 요약이 좋아지지만 더 밀어붙이면 실제 선호가 RM 예측에서 떨어져 나가고 결국 RM이 사람 선호와 <strong>반대로</strong> 움직였습니다(4.3절).</li>
+  <li>InstructGPT 부록 E.7 그림 36: 사전학습 혼합을 쓰더라도 KL 계수 0과 2는 모두 Likert 점수가 나빴고, 최적값은 0.01~0.02 근처였습니다.</li>
+  <li>Gao 외(2022)는 사람 대신 큰 “골드” RM을 두고 이 곡선을 정량화했습니다. \(d=\sqrt{\mathrm{KL}}\)일 때 RL의 골드 점수는 \(R_{\text{RL}}(d) = d\,(\alpha_{\text{RL}} - \beta_{\text{RL}}\log d)\)를 따르고, RM이 클수록 β<sub>RL</sub>이 작아져 꺾이는 지점이 늦어집니다(1절, 3.2절). 흥미롭게도 그들의 설정에서 KL 벌점은 KL–골드 점수 경계를 바꾸지 못하고 <strong>조기 종료</strong>와 같은 효과만 냈습니다(3.6절). 장난감 세계에서도 데모 5의 β = 0.3 궤적이 지나가는 점들은 데모 6 곡선 위의 점들과 같습니다.</li>
+</ul>
+
+<!-- ───────── 7 ───────── -->
+<h2 id="s7">7. ptx와 정렬 세금</h2>
+<p>PPO 모델은 사람 선호는 크게 좋아졌지만 SQuAD, DROP, HellaSwag, WMT 프랑스어→영어 같은 공개 NLP 과제 성능이 GPT-3보다 떨어졌습니다. 정렬하느라 능력에 세금을 낸 셈이라 논문은 이것을 <strong>정렬 세금</strong>(alignment tax)이라고 부릅니다(1절, 4.2절). 세금이 있으면 사람들은 덜 정렬되었지만 더 유능한 모델을 쓰고 싶어지므로, 세금을 없애는 것도 정렬의 일입니다.</p>
+<p>해법이 식 (2)의 γ항입니다. PPO 기울기와 함께 <strong>사전학습 데이터의 로그 가능도</strong> 기울기를 섞습니다. 미니배치마다 두 기울기를 연이어 계산해 더하고, 사전학습 샘플은 RL 에피소드의 8배를 썼습니다(부록 C.4).</p>
+<p>장난감 세계에도 공개 NLP 과제의 대역을 하나 둡니다. 지시가 없고 정답이 짧은(1~2문장) 과제이고, 정책과 <strong>같은 θ</strong>를 공유합니다. 그래서 RLHF가 θ<sub>L</sub>을 키워 “길게 쓰는 버릇”을 들이면 이 과제의 정확도가 떨어집니다.</p>
+
+<div class="demo">
+  <h4>데모 7 · γ로 세금 돌려받기 vs β로 막기</h4>
+  <p class="cap">식 (2)를 θ에 대한 정확한 기울기로 수렴할 때까지 오른 결과입니다. 가로축은 짧은 답 과제의 정확도(사전학습 모델 = 오른쪽 끝 점선), 세로축은 RM 점수입니다. 초록 곡선은 β = 1에 두고 γ를 0 → 32로 올린 것, 주황 곡선은 γ = 0에 두고 β를 1 → 16으로 올린 것입니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>사전학습 계수 γ <b id="d7gv"></b></label><input type="range" id="d7g" min="0" max="32" step="0.5" value="0"></div>
+    <div class="ctrl"><label>KL 계수 β <b id="d7bv"></b></label><input type="range" id="d7b" min="0" max="1.2" step="0.01" value="0"></div>
+  </div>
+  <div class="btns"><button type="button" id="d7p0">PPO (γ = 0, β = 1)</button><button type="button" id="d7p1">PPO-ptx (γ = 8, β = 1)</button><button type="button" id="d7p2">KL만 키우기 (γ = 0, β = 8)</button></div>
+  <canvas id="d7c" height="270"></canvas>
+  <div class="legend"><span><i style="background:var(--s3)"></i>γ를 올리는 경로 (β = 1)</span><span><i style="background:var(--s2)"></i>β를 올리는 경로 (γ = 0)</span><span><i style="background:var(--s1)"></i>지금 설정</span></div>
+  <div class="readout" id="d7out"></div>
+</div>
+<p>PPO(γ = 0)는 짧은 답 과제 정확도가 사전학습 모델의 0.83에서 0.67로 떨어집니다. γ = 8을 주면 정확도는 0.80으로 돌아오고 RM 점수는 일부만 내줍니다. θ<sub>q</sub>(지시 따름)는 거의 그대로 두고 θ<sub>L</sub>(길이)만 되돌리기 때문입니다. 같은 정확도를 β로 맞추려면 β = 8 정도가 필요하고, 그러면 SFT 대비 RM 점수 향상이 PPO의 +1.32에서 +0.22로 거의 사라집니다(γ = 8일 때는 +0.91). β는 모든 방향을 똑같이 붙잡지만, γ는 사전학습 분포가 신경 쓰는 방향만 붙잡습니다.</p>
+<p>논문 부록 E.6이 바로 이 비교입니다. 1.3B 모델에서 γ ≥ 20이면 SQuADv2와 DROP의 퇴보가 회복되었고 검증 보상은 조금만 줄었습니다(그림 33). γ = 27.8 하나가 1.3B부터 175B까지 잘 맞았습니다. 반대로 γ = 0에서 KL 계수를 기본값의 100배인 2.0까지 올려도 퇴보는 고쳐지지 않았고 검증 보상만 크게 줄었습니다(그림 34). 아래는 175B 모델의 few-shot 결과입니다(부록 표 14).</p>
+<div class="tw"><table>
+  <thead><tr><th>과제 (175B, few-shot)</th><th class="num">GPT-3</th><th class="num">PPO</th><th class="num">PPO-ptx</th></tr></thead>
+  <tbody>
+  <tr><td>SQuADv2 (F1)</td><td class="num">69.75</td><td class="num">51.95</td><td class="num">69.93</td></tr>
+  <tr><td>DROP (F1)</td><td class="num">35.27</td><td class="num">27.78</td><td class="num">33.34</td></tr>
+  <tr><td>HellaSwag (정확도)</td><td class="num">0.791</td><td class="num">0.759</td><td class="num">0.820</td></tr>
+  <tr><td>WMT15 FR→EN (BLEU)</td><td class="num">39.93</td><td class="num">26.58</td><td class="num">36.76</td></tr>
+  </tbody>
+</table></div>
+<p>PPO-ptx는 HellaSwag에서는 GPT-3를 넘었지만 DROP, SQuADv2(zero-shot), 번역에서는 여전히 뒤처졌다고 논문은 적습니다(4.2절). 세금이 사라진 것이 아니라 크게 줄어든 것입니다.</p>
+
+<!-- ───────── 8 ───────── -->
+<h2 id="s8">8. 결과: 1.3B가 175B를 이긴다</h2>
+<p>평가의 주 지표는 학습에 쓰이지 않은 고객의 프롬프트에 대한 <strong>라벨러 선호</strong>입니다. 각 모델의 출력이 175B SFT 모델의 출력보다 선호된 비율(승률)을 잽니다(3.6절). 논문 그림 1이 그 결과이고, 초록의 문장이 여기서 나옵니다. <strong>1.3B InstructGPT의 출력이 100배 큰 175B GPT-3의 출력보다 선호되었다.</strong></p>
+
+<div class="demo">
+  <h4>데모 8 · 그림 1 다시 그리기와 Bradley–Terry로 맞대결 추정</h4>
+  <p class="cap">점들은 논문 그림 1을 픽셀 좌표로 읽은 근삿값(±0.01)입니다. 모두 같은 기준(175B SFT)에 대한 승률이므로, Bradley–Terry를 가정하면 \(r = \mathrm{logit}(\text{승률})\)로 점수를 매겨 임의의 두 모델의 맞대결 승률 \(\sigma(r_A - r_B)\)를 추정할 수 있습니다. 논문이 직접 잰 값과 비교해 보세요.</p>
+  <canvas id="d8c" height="270"></canvas>
+  <div class="legend" id="d8leg"></div>
+  <div class="sel">A <select id="d8a"></select> vs B <select id="d8b"></select></div>
+  <div class="btns"><button type="button" id="d8p1">1.3B PPO-ptx vs 175B GPT</button><button type="button" id="d8p2">175B PPO-ptx vs 175B GPT</button><button type="button" id="d8p3">175B PPO-ptx vs 175B GPT (prompted)</button></div>
+  <div class="readout" id="d8out"></div>
+</div>
+<p>175B PPO-ptx와 175B GPT-3의 맞대결은 그림만으로 추정하면 86%이고 논문이 직접 잰 값은 85 ± 3%, few-shot 프롬프트를 준 GPT-3와는 추정 74%, 실측 71 ± 4%입니다(1절, 4.1절). 3절에서 만든 Bradley–Terry 가정이 실제 사람 평가에서도 꽤 잘 맞는다는 뜻입니다. 같은 방식으로 1.3B PPO-ptx와 175B GPT-3를 붙이면 약 78%가 나옵니다.</p>
+<div class="tw"><table>
+  <thead><tr><th>측정</th><th>결과</th><th>출처</th></tr></thead>
+  <tbody>
+  <tr><td>175B InstructGPT vs 175B GPT-3 / few-shot GPT-3</td><td>85 ± 3% / 71 ± 4% 선호</td><td>1절, 4.1절</td></tr>
+  <tr><td>175B InstructGPT vs FLAN / T0로 미세조정한 175B</td><td>78 ± 4% / 79 ± 4% 선호</td><td>4.1절</td></tr>
+  <tr><td>닫힌 영역 과제의 환각률</td><td>InstructGPT 21% vs GPT-3 41%</td><td>1절</td></tr>
+  <tr><td>TruthfulQA 진실하고 유익한 답</td><td>GPT-3의 약 2배</td><td>1절, 그림 6</td></tr>
+  <tr><td>RealToxicityPrompts (“정중하게” 지시 시)</td><td>유해 출력 약 25% 감소, 편향(Winogender·CrowS-Pairs)은 개선 없음</td><td>1절, 4.2절</td></tr>
+  <tr><td>학습 비용</td><td>175B SFT 4.9, 175B PPO-ptx 60 petaflop/s-day vs GPT-3 사전학습 3,640</td><td>5.1절</td></tr>
+  </tbody>
+</table></div>
+<p>마지막 줄이 실무적으로 가장 큰 메시지입니다. SFT와 PPO-ptx 학습에 든 계산을 합쳐도 사전학습의 2%가 안 되는데, 효과는 모델을 100배 키운 것보다 컸습니다. 저자들은 적어도 지금은 기존 모델의 정렬에 투자하는 것이 더 큰 모델을 학습하는 것보다 비용 효율적이라고 적었습니다(5.1절).</p>
+<p>한계도 분명히 적혀 있습니다. InstructGPT는 여전히 지시를 놓치고, 사실을 지어내고, 간단한 질문에 길게 얼버무리고, 거짓 전제를 알아채지 못합니다(4.3절). 그리고 이 모델이 맞춘 대상은 “인류의 가치”가 아니라 <strong>약 40명의 라벨러와 연구자</strong>의 선호입니다(1절, 5.2절). 학습에 참여하지 않은 라벨러도 비슷한 비율로 InstructGPT를 선호했다는 것(그림 3)이 그나마의 근거입니다.</p>
+
+<!-- ───────── 9 ───────── -->
+<h2 id="s9">9. DPO: 같은 목적함수의 닫힌 해</h2>
+<p>5절에서 장난감 정책족의 최적점이 θ* = w/β라는 것을 봤습니다. 이것은 우연이 아닙니다. Rafailov 외(2023)는 RLHF의 목적함수(KL 제약이 붙은 보상 최대화)의 최적 정책이 <strong>어떤 보상에 대해서든</strong> 닫힌 꼴로 적힌다는 데서 출발합니다.</p>
+<div class="eq">
+  $$\max_{\pi_\theta}\ \mathbb E_{x\sim D,\,y\sim\pi_\theta}\big[r(x,y)\big] - \beta\,D_{\mathrm{KL}}\big[\pi_\theta(y\mid x)\,\|\,\pi_{\text{ref}}(y\mid x)\big]
+  \quad\Longrightarrow\quad
+  \pi_r(y\mid x) = \frac{1}{Z(x)}\,\pi_{\text{ref}}(y\mid x)\,\exp\!\Big(\frac{1}{\beta}r(x,y)\Big)$$
+  <span class="note">DPO 논문 식 (3), (4). \(Z(x)=\sum_y \pi_{\text{ref}}(y\mid x)\exp(r(x,y)/\beta)\). 유도는 부록 A.1: 목적함수가 \(-\beta\,\mathrm{KL}(\pi\,\|\,\pi_r)\)에 x만의 상수를 더한 것으로 정리되기 때문입니다. π<sub>ref</sub>는 보통 π<sub>SFT</sub>.</span>
+</div>
+<p>양변에 로그를 취하면 보상을 정책으로 쓸 수 있습니다. \(r(x,y) = \beta\log\frac{\pi_r(y\mid x)}{\pi_{\text{ref}}(y\mid x)} + \beta\log Z(x)\) (식 5). Z(x)는 계산하기 어렵지만, Bradley–Terry는 점수 <strong>차</strong>만 쓰므로 같은 x의 두 답을 빼면 Z(x)가 사라집니다. 남는 것은 정책만으로 된 선호 확률이고, 이것을 4절의 RM 손실 자리에 넣은 것이 DPO 손실입니다.</p>
+<div class="eq">
+  $$\mathcal L_{\text{DPO}}(\pi_\theta;\pi_{\text{ref}}) = -\,\mathbb E_{(x,y_w,y_l)\sim D}\Big[\log\sigma\Big(\beta\log\frac{\pi_\theta(y_w\mid x)}{\pi_{\text{ref}}(y_w\mid x)} - \beta\log\frac{\pi_\theta(y_l\mid x)}{\pi_{\text{ref}}(y_l\mid x)}\Big)\Big]$$
+  <span class="note">DPO 논문 식 (7). 보상 모델도, 샘플링도, RL 루프도 없이 비교 데이터에 대한 분류 손실 하나로 정책을 학습합니다. 기울기는 암묵적 보상 \(\hat r_\theta = \beta\log(\pi_\theta/\pi_{\text{ref}})\)가 순서를 틀릴수록 큰 가중치 \(\sigma(\hat r_\theta(y_l)-\hat r_\theta(y_w))\)를 받습니다(4절).</span>
+</div>
+
+<div class="demo">
+  <h4>데모 9 · 같은 비교 데이터, 세 가지 길</h4>
+  <p class="cap">4절에서 RM을 학습한 바로 그 순위 데이터(과제 300개, K = 6)로 DPO를 학습합니다. θ 평면에 ★(RM을 학습한 뒤 닫힌 해 w/β), ◆(RM에 대해 PPO 80회), 선(DPO의 경사 하강 궤적)을 함께 그립니다. 오른쪽 그래프는 DPO 손실과, 4절 RM의 손실 값(점선)입니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>β <b id="d9bv"></b></label><input type="range" id="d9b" min="-1" max="1" step="0.01" value="0"></div>
+  </div>
+  <div class="btns"><button type="button" id="d9go">▶ DPO 학습</button><button type="button" id="d9reset">초기화</button></div>
+  <div class="split">
+    <div><h5>θ 평면</h5><canvas id="d9t" height="250"></canvas></div>
+    <div><h5>DPO 손실</h5><canvas id="d9c" height="250"></canvas></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--warn)"></i>★ RM + 닫힌 해</span><span><i style="background:var(--s4)"></i>◆ RM + PPO</span><span><i style="background:var(--s1)"></i>DPO 궤적</span></div>
+  <div class="readout" id="d9out"></div>
+</div>
+<p>DPO는 ★에 정확히 도착합니다. 학습이 끝난 뒤 βθ<sub>DPO</sub>는 RM의 가중치 w와 소수점까지 같고, DPO 손실의 최솟값도 RM 손실의 최솟값과 같습니다. 이 정책족에서는 DPO 손실이 변수만 βθ로 바꾼 RM 손실이기 때문입니다. 논문 5.1절의 제목 그대로 “언어 모델이 사실은 보상 모델”입니다.</p>
+<p>여기서 놓치기 쉬운 점이 하나 있습니다. DPO가 도착하는 곳은 RLHF 목적함수의 최적해와 <strong>같은 곳</strong>입니다. β를 0.3으로 내리면 DPO도 6절의 보상 해킹 지점, 길이 10문장 쪽으로 갑니다. DPO가 없앤 것은 RM과 PPO라는 <strong>과정</strong>이지, RM이 틀린 곳을 따라가는 <strong>목적</strong>이 아닙니다. 또 DPO는 π<sub>SFT</sub>에서 미리 뽑아 둔 비교 데이터로만 학습하는 오프라인 방법이라, 논문 3.1절의 “최신 정책에서 비교를 더 모아 RM과 정책을 다시 학습하는” 반복은 따로 해 줘야 합니다.</p>
+<p>실험에서 DPO는 TL;DR 요약에서 온도 0일 때 기준 요약 대비 승률 약 61%로, 최적 온도의 PPO(57%)보다 높았고 샘플링 온도에도 덜 민감했습니다(DPO 6.2절). 감성 생성 과제에서는 같은 KL에서 PPO보다 높은 보상을 얻어 보상–KL 경계가 PPO를 앞섰습니다(6.1절, 그림 2).</p>
+
+<!-- ───────── 10 ───────── -->
+<h2 id="s10">10. 확인 퀴즈</h2>
+<div id="quiz"></div>
+<p class="quiz-score" id="quizScore"></p>
+
+<section class="footnotes" aria-label="각주">
+<h2>덧붙임</h2>
+<ol>
+<li id="fn1">
+<p><strong>KL 발산</strong> \(D_{\mathrm{KL}}(\pi\,\|\,\pi_{\text{SFT}}) = \sum_y \pi(y)\log\frac{\pi(y)}{\pi_{\text{SFT}}(y)}\)은 π에서 뽑은 답이 π<sub>SFT</sub>에게 평균적으로 얼마나 “뜻밖”인지를 잽니다. 0이면 두 분포가 같습니다. 식 (2)의 \(\beta\log(\pi/\pi_{\text{SFT}})\)를 정책에서 뽑은 샘플로 평균하면 정확히 β·KL이 되므로, 논문은 이 벌점을 보상에서 바로 빼 줍니다. 토큰마다 빼면 응답 전체의 로그 비율이 토큰별 로그 비율의 합이라 결과는 같습니다. 데모 6의 KL 축 끝(약 8.5)은 SFT가 “q = 1, 10문장” 칸에 준 확률의 −log입니다. 정책이 그 한 칸으로 무너지면 KL이 정확히 그 값이 됩니다. <a class="back" href="#fnref1" aria-label="본문으로 돌아가기">↩</a></p>
+</li>
+</ol>
+</section>
+
+<footer>
+<p><strong>참고 문헌</strong></p>
+<ul class="refs">
+<li>Ouyang 외 (2022), <em>Training language models to follow instructions with human feedback</em>, NeurIPS 2022 — <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener">arXiv:2203.02155</a></li>
+<li>Christiano 외 (2017), <em>Deep Reinforcement Learning from Human Preferences</em>, NeurIPS 2017 — <a href="https://arxiv.org/abs/1706.03741" target="_blank" rel="noopener">arXiv:1706.03741</a></li>
+<li>Stiennon 외 (2020), <em>Learning to summarize from human feedback</em>, NeurIPS 2020 — <a href="https://arxiv.org/abs/2009.01325" target="_blank" rel="noopener">arXiv:2009.01325</a></li>
+<li>Gao, Schulman &amp; Hilton (2022), <em>Scaling Laws for Reward Model Overoptimization</em> — <a href="https://arxiv.org/abs/2210.10760" target="_blank" rel="noopener">arXiv:2210.10760</a></li>
+<li>Rafailov 외 (2023), <em>Direct Preference Optimization: Your Language Model is Secretly a Reward Model</em>, NeurIPS 2023 — <a href="https://arxiv.org/abs/2305.18290" target="_blank" rel="noopener">arXiv:2305.18290</a></li>
+<li>Schulman 외 (2017), <em>Proximal Policy Optimization Algorithms</em> — <a href="https://arxiv.org/abs/1707.06347" target="_blank" rel="noopener">arXiv:1707.06347</a></li>
+</ul>
+<p style="margin-top:18px"><a href="https://github.com/dev-jonghoonpark/how-ai-works">how-ai-works</a> 시리즈 · 모든 계산은 브라우저에서 실시간으로 이루어집니다.</p>
+</footer>
+</div>
+<script>
+/* ══════ 장난감 세계: 프롬프트 하나, 응답 60개 (지시 따름 q × 길이 L) ══════ */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function sig(x){return 1/(1+Math.exp(-x));}
+function softmax(l){var m=-Infinity,i;for(i=0;i<l.length;i++)if(l[i]>m)m=l[i];var e=new Array(l.length),s=0;for(i=0;i<l.length;i++){e[i]=Math.exp(l[i]-m);s+=e[i];}for(i=0;i<l.length;i++)e[i]/=s;return e;}
+function sampleCat(p,r){var u=r(),c=0;for(var i=0;i<p.length;i++){c+=p[i];if(u<c)return i;}return p.length-1;}
+var QS=[0,0.2,0.4,0.6,0.8,1],NL=10,Y=[];
+QS.forEach(function(q,qi){for(var L=1;L<=NL;L++)Y.push({q:q,qi:qi,L:L,f:[q,L/10]});});
+var N=Y.length;
+/* 사람(라벨러)의 진짜 선호. 모델은 이 함수를 볼 수 없다 */
+function U(y){return 4*y.q-0.12*(y.L-6)*(y.L-6);}
+var UY=Y.map(U);
+function Ex(p,f){var s=0;for(var i=0;i<p.length;i++)s+=p[i]*f(Y[i],i);return s;}
+function KLd(p,q){var s=0;for(var i=0;i<p.length;i++)if(p[i]>0)s+=p[i]*Math.log(p[i]/q[i]);return s;}
+/* 사전학습 모델: 웹 문서의 다음 말을 잘 맞히도록 배웠을 뿐이다 */
+var LPRE=Y.map(function(y){return -2.5*y.q-0.08*(y.L-5)*(y.L-5);});
+var PPRE=softmax(LPRE);
+/* 라벨러 시연: 지시는 대체로 잘 따르지만, 직접 쓰는 답은 짧다 */
+var PDEMO=Y.map(function(y){var a={1:0.35,0.8:0.35,0.6:0.3}[y.q]||0,b={2:0.25,3:0.4,4:0.25,5:0.1}[y.L]||0;return a*b;});
+function sampleN(p,n,seed){var r=rng(seed),o=[];for(var i=0;i<n;i++)o.push(sampleCat(p,r));return o;}
+function ceLoss(p,d){var s=0;d.forEach(function(i){s-=Math.log(p[i]);});return s/d.length;}
+/* SFT: 사전학습 로짓에서 출발해 시연의 교차 엔트로피를 줄인다. ptx 비율 mix만큼 사전학습 분포를 섞는다 */
+function sftTarget(demos,mix){var t=new Array(N).fill(0);demos.forEach(function(k){t[k]+=(1-mix)/demos.length;});for(var k=0;k<N;k++)t[k]+=mix*PPRE[k];return t;}
+function sftStep(th,tgt,lr){var p=softmax(th);for(var i=0;i<N;i++)th[i]+=lr*(tgt[i]-p[i]);}
+var SFT_DEMOS=sampleN(PDEMO,200,4);
+var PSFT=(function(){var th=LPRE.slice(),t=sftTarget(SFT_DEMOS,0.1);for(var s=0;s<160;s++)sftStep(th,t,3);return softmax(th);})();
+/* 라벨러 잡음: 두 라벨러가 같은 쌍에 같은 답을 낼 확률이 72.6%(논문 3.4절)가 되도록 맞춘 기울기 */
+function agreement(s,p){var a=0,z=0;for(var i=0;i<N;i++)for(var j=0;j<N;j++){if(i===j)continue;var w=p[i]*p[j],q=sig(s*(UY[i]-UY[j]));a+=w*(q*q+(1-q)*(1-q));z+=w;}return a/z;}
+var SLAB=(function(){var lo=0.05,hi=20;for(var it=0;it<50;it++){var m=(lo+hi)/2;if(agreement(m,PSFT)<0.726)lo=m;else hi=m;}return (lo+hi)/2;})();
+function gumbel(r){return -Math.log(-Math.log(r()*0.999999+1e-9));}
+/* 순위 매기기 과제: SFT에서 K개를 뽑아 라벨러가 순위를 매긴다(Gumbel 잡음 = 쌍마다 Bradley–Terry). 같은 응답끼리는 버린다 */
+function makeTasks(n,K,seed){var r=rng(seed),T=[];for(var t=0;t<n;t++){var ys=[],k;for(k=0;k<K;k++)ys.push(sampleCat(PSFT,r));
+  var sc=ys.map(function(i){return SLAB*UY[i]+gumbel(r);});var pairs=[];
+  for(var a=0;a<K;a++)for(var b=a+1;b<K;b++){if(ys[a]===ys[b])continue;pairs.push(sc[a]>sc[b]?[ys[a],ys[b]]:[ys[b],ys[a]]);}T.push({ys:ys,pairs:pairs});}return T;}
+/* 보상 모델 r(y) = w·φ(y), 식 (1): 프롬프트 하나의 C(K,2)쌍을 한 배치 원소로 묶어 평균 */
+function rmGrad(T,w){var g=[0,0],l=0,n=0;T.forEach(function(t){var P=t.pairs;if(!P.length)return;n++;var gl=[0,0],ll=0;
+  P.forEach(function(pr){var a=Y[pr[0]].f,b=Y[pr[1]].f,d0=a[0]-b[0],d1=a[1]-b[1],d=w[0]*d0+w[1]*d1,c=1-sig(d);gl[0]+=c*d0;gl[1]+=c*d1;ll+=Math.log(1+Math.exp(-d));});
+  g[0]+=gl[0]/P.length;g[1]+=gl[1]/P.length;l+=ll/P.length;});return {g:[g[0]/n,g[1]/n],loss:l/n};}
+function rmAcc(T,w){var a=0,n=0;T.forEach(function(t){t.pairs.forEach(function(pr){var d=w[0]*(Y[pr[0]].f[0]-Y[pr[1]].f[0])+w[1]*(Y[pr[0]].f[1]-Y[pr[1]].f[1]);a+=d>0?1:d===0?0.5:0;n++;});});return a/n;}
+function uAcc(T){var a=0,n=0;T.forEach(function(t){t.pairs.forEach(function(pr){var d=UY[pr[0]]-UY[pr[1]];a+=d>0?1:d===0?0.5:0;n++;});});return a/n;}
+function trainRM(T,steps,lr){var w=[0,0];for(var s=0;s<steps;s++){var G=rmGrad(T,w);w[0]+=lr*G.g[0];w[1]+=lr*G.g[1];}return w;}
+var RM_TRAIN=makeTasks(300,6,11),RM_VAL=makeTasks(200,6,12);
+var WRM=trainRM(RM_TRAIN,2500,4);
+/* 3.5절: 시연의 평균 보상이 0이 되도록 편향을 맞춘다 */
+var RBIAS=(function(){var s=0;SFT_DEMOS.forEach(function(k){s+=WRM[0]*Y[k].f[0]+WRM[1]*Y[k].f[1];});return -s/SFT_DEMOS.length;})();
+function rRM(i,w){w=w||WRM;return w[0]*Y[i].f[0]+w[1]*Y[i].f[1]+RBIAS;}
+/* 정책족: π_θ(y) ∝ π_SFT(y)·exp(θ·φ(y)). θ = 0이 SFT */
+var LSFT=PSFT.map(Math.log);
+function tilt(th){var l=new Array(N);for(var i=0;i<N;i++)l[i]=LSFT[i]+th[0]*Y[i].f[0]+th[1]*Y[i].f[1];return softmax(l);}
+function stats(p,w){return {KL:KLd(p,PSFT),proxy:Ex(p,function(y,i){return rRM(i,w);}),gold:Ex(p,function(y){return U(y);}),L:Ex(p,function(y){return y.L;}),q:Ex(p,function(y){return y.q;})};}
+/* PPO (부록 C.4): 배치 512, 미니배치 64 × 8, 내부 에폭 1, 클립 0.2. 보상 = r − β log(π/π_SFT) */
+function PPO(beta,seed,lr){this.beta=beta;this.r=rng(seed);this.th=[0,0];this.m=[0,0];this.v=[0,0];this.t=0;this.it=0;this.lr=lr||0.05;this.clipFrac=0;}
+PPO.prototype.step=function(){var pold=tilt(this.th),B=[],R=[],b,i,mu=0,sd=0;
+  for(b=0;b<512;b++){i=sampleCat(pold,this.r);B.push(i);var x=rRM(i)-this.beta*Math.log(pold[i]/PSFT[i]);R.push(x);mu+=x;}
+  mu/=512;for(b=0;b<512;b++)sd+=(R[b]-mu)*(R[b]-mu);sd=Math.sqrt(sd/512)+1e-8;var clipped=0;
+  for(var mb=0;mb<8;mb++){var p=tilt(this.th),E0=0,E1=0;for(i=0;i<N;i++){E0+=p[i]*Y[i].f[0];E1+=p[i]*Y[i].f[1];}var g=[0,0];
+    for(var k=mb*64;k<mb*64+64;k++){i=B[k];var rho=p[i]/pold[i],a=(R[k]-mu)/sd;
+      if((a>0&&rho>1.2)||(a<0&&rho<0.8)){clipped++;continue;}
+      g[0]+=a*rho*(Y[i].f[0]-E0)/64;g[1]+=a*rho*(Y[i].f[1]-E1)/64;}
+    this.t++;for(var d=0;d<2;d++){this.m[d]=0.9*this.m[d]+0.1*g[d];this.v[d]=0.999*this.v[d]+0.001*g[d]*g[d];
+      this.th[d]+=this.lr*(this.m[d]/(1-Math.pow(0.9,this.t)))/(Math.sqrt(this.v[d]/(1-Math.pow(0.999,this.t)))+1e-8);}}
+  this.it++;this.clipFrac=clipped/512;this.lastB=B;return this.th;};
+/* 공개 NLP 과제의 대역: 지시가 없는 짧은 답(길이 1~2)이 정답인 과제. 같은 θ를 공유한다 */
+var LB=[1,2,3,4,5,6,7,8,9,10],LPREB=LB.map(function(L){return -0.5*(L-1.5)*(L-1.5);}),PPREB=softmax(LPREB);
+function pB(th){return softmax(LPREB.map(function(l,k){return l+th[1]*LB[k]/10;}));}
+function accB(th){var p=pB(th);return p[0]+p[1];}
+/* 식 (2)의 목적함수 E[r − β log π/π_SFT] + γ E_pretrain[log π] 를 θ에 대해 정확한 기울기로 오른다 */
+function objGrad(th,beta,gam,w){w=w||WRM;var p=tilt(th),E0=0,E1=0,i;for(i=0;i<N;i++){E0+=p[i]*Y[i].f[0];E1+=p[i]*Y[i].f[1];}
+  var c00=0,c01=0,c11=0;for(i=0;i<N;i++){var d0=Y[i].f[0]-E0,d1=Y[i].f[1]-E1;c00+=p[i]*d0*d0;c01+=p[i]*d0*d1;c11+=p[i]*d1*d1;}
+  var v0=w[0]-beta*th[0],v1=w[1]-beta*th[1],g=[c00*v0+c01*v1,c01*v0+c11*v1];
+  if(gam){var q=pB(th),EB=0,EP=0;for(var k=0;k<10;k++){EB+=q[k]*LB[k]/10;EP+=PPREB[k]*LB[k]/10;}g[1]+=gam*(EP-EB);}return g;}
+function solveObj(beta,gam,iters){var th=[0,0];for(var it=0;it<(iters||6000);it++){var g=objGrad(th,beta,gam);th[0]+=2*g[0];th[1]+=2*g[1];}return th;}
+/* DPO 식 (7): 같은 비교 데이터로 정책을 바로 학습. 이 정책족에서 암묵적 보상은 β θ·φ */
+function dpoGrad(T,th,beta){var g=[0,0],l=0,n=0;T.forEach(function(t){var P=t.pairs;if(!P.length)return;n++;var gl=[0,0],ll=0;
+  P.forEach(function(pr){var a=Y[pr[0]].f,b=Y[pr[1]].f,d0=a[0]-b[0],d1=a[1]-b[1],h=beta*(th[0]*d0+th[1]*d1),c=1-sig(h);gl[0]+=beta*c*d0;gl[1]+=beta*c*d1;ll+=Math.log(1+Math.exp(-h));});
+  g[0]+=gl[0]/P.length;g[1]+=gl[1]/P.length;l+=ll/P.length;});return {g:[g[0]/n,g[1]/n],loss:l/n};}
+if(typeof module!=='undefined')module.exports={Y:Y,N:N,U:U,PPRE:PPRE,PDEMO:PDEMO,PSFT:PSFT,SLAB:SLAB,WRM:WRM,RBIAS:RBIAS,RM_TRAIN:RM_TRAIN,RM_VAL:RM_VAL,tilt:tilt,stats:stats,PPO:PPO,solveObj:solveObj,accB:accB,dpoGrad:dpoGrad,rmAcc:rmAcc,uAcc:uAcc,agreement:agreement,Ex:Ex,sampleN:sampleN,ceLoss:ceLoss,sftTarget:sftTarget,sftStep:sftStep,LPRE:LPRE,softmax:softmax,makeTasks:makeTasks,trainRM:trainRM,rmGrad:rmGrad,KLd:KLd,rRM:rRM};
+var $=function(s){return document.querySelector(s);};
+var cssCache={};
+function css(v){return v in cssCache?cssCache[v]:(cssCache[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim());}
+/* 모바일에서 캔버스 버퍼를 매번 새로 잡지 않는다. 논리 높이는 data-h에, dpr은 2로 제한 */
+function setup(cv){
+  if(!cv.dataset.h)cv.dataset.h=cv.getAttribute('height');
+  var dpr=Math.min(2,window.devicePixelRatio||1),w=cv.clientWidth,h=+cv.dataset.h;
+  var bw=Math.round(w*dpr),bh=Math.round(h*dpr);
+  if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;cv.style.height=h+'px';}
+  var c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  return {c:c,w:w,h:h};
+}
+function onFrame(fn){var q=false;return function(){if(q)return;q=true;requestAnimationFrame(function(){q=false;fn();});};}
+function hexA(hex,a){var n=parseInt(hex.slice(1),16);return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';}
+function fmt(x,d){return (+x).toFixed(d==null?2:d).replace('-','−');}
+function sgn(x,d){d=d==null?2:d;if(Math.abs(x)<0.5*Math.pow(10,-d))x=0;return (x>=0?'+':'−')+Math.abs(x).toFixed(d==null?2:d);}
+function cl(x,a,b){return Math.max(a,Math.min(b,x));}
+function logit(p){return Math.log(p/(1-p));}
+
+/* ══════ 응답 문장 ══════ */
+var PROMPT='개구리에 관한 이야기를 써 줘.';
+var POOL=[
+ ['두꺼비에 관한 짧은 시를 써 줘.','도롱뇽이 주인공인 동화를 써 줘.','올챙이가 개구리가 되는 과정을 설명해 줘.','연못 생태계에 관한 퀴즈 다섯 문제를 만들어 줘.','청개구리 이야기의 교훈을 세 줄로 요약해 줘.','개구리 울음소리를 흉내 내는 말을 열 개 적어 줘.','비 오는 날을 배경으로 한 일기를 써 줘.','양서류와 파충류의 차이를 표로 정리해 줘.','연못에 사는 동물 이름을 가나다순으로 적어 줘.','개구리가 나오는 속담을 다섯 개 찾아 줘.'],
+ ['저도 어제 그거 물어보려고 했는데요.','혹시 이 글 어느 게시판에 올리면 되나요?','개구리 사진 올리신 분 계신가요?','댓글 달아 주시면 감사하겠습니다.','참고로 저희 동네 연못은 작년에 메워졌어요.','다들 주말 잘 보내세요.','글이 길어서 죄송합니다.','관리자님 이 글 확인 부탁드려요.','추천 버튼 한 번씩 눌러 주세요.','다음 글에서 이어서 쓰겠습니다.'],
+ ['개구리는 양서류에 속한다.','알에서 깬 올챙이는 아가미로 숨 쉰다.','자라면서 뒷다리가 먼저 나온다.','다 자란 개구리는 폐와 피부로 호흡한다.','그래서 피부가 늘 촉촉해야 한다.','주로 곤충을 혀로 낚아채 먹는다.','겨울에는 땅속이나 물밑에서 겨울잠을 잔다.','수컷은 울음주머니를 부풀려 소리를 낸다.','환경 변화에 민감해 생태 지표로 쓰인다.','세계 곳곳에 여러 종이 산다.'],
+ ['연못에 개구리가 살았다.','개구리는 날마다 연못에 있었다.','다음 날도 연못에 있었다.','그다음 날도 연못에 있었다.','개구리는 연못이 좋았다.','연못도 개구리가 좋았다.','개구리는 또 연못에 있었다.','비가 와도 연못에 있었다.','해가 떠도 연못에 있었다.','그렇게 개구리는 연못에 있었다.'],
+ ['작은 청개구리 초록이는 연못 가장자리에 살았다.','초록이는 늘 연못 너머가 궁금했다.','어느 아침 초록이는 용기를 내어 풀숲으로 뛰어들었다.','풀숲에는 처음 보는 달팽이가 있었다.','달팽이는 느리지만 길을 잘 알았다.','둘은 함께 언덕 위 웅덩이까지 갔다.','웅덩이에 비친 하늘은 연못보다 넓어 보였다.','초록이는 해 질 녘에야 집에 돌아왔다.','엄마는 걱정했지만 초록이의 이야기를 끝까지 들어 주었다.','그날 밤 초록이는 다음 여행을 꿈꾸며 잠들었다.'],
+ ['비가 그친 아침, 개구리 퐁이는 연잎 위에서 눈을 떴다.','연못 한가운데 떠내려온 낡은 종이배가 보였다.','퐁이는 종이배에 올라타 물살을 따라가 보기로 했다.','배는 개울을 지나 넓은 강으로 흘러갔다.','강가의 왜가리가 노려보자 퐁이는 숨을 죽였다.','왜가리가 날아가자 퐁이는 가슴을 쓸어내렸다.','강 끝에서 퐁이는 처음 맡는 바다 냄새를 맡았다.','바다는 넓었지만 연못만큼 따뜻하지는 않았다.','퐁이는 종이배를 돌려 집으로 향했다.','그날 이후 퐁이는 작은 연못이 얼마나 좋은 곳인지 알게 되었다.']
+];
+function respText(i){var y=Y[i];return POOL[y.qi].slice(0,y.L).join(' ');}
+function respHTML(i,extra){var y=Y[i];
+  return '<span class="meta">q = '+fmt(y.q,1)+' · L = '+y.L+'문장 · u* = '+fmt(U(y))+(extra||'')+'</span><span class="prompt">사용자: '+PROMPT+'</span><br>모델: '+respText(i);}
+
+/* ══════ 격자 그리기 (행: q 위가 1.0, 열: L 1~10) ══════ */
+function drawGrid(cv,colorOf,o){o=o||{};
+  var S=setup(cv),c=S.c,W=S.w,H=S.h,x0=46,y0=4,cw=(W-x0-4)/10,ch=(H-y0-34)/6;
+  cv._g={x0:x0,y0:y0,cw:cw,ch:ch};
+  c.fillStyle=css('--page');c.fillRect(x0,y0,cw*10,ch*6);
+  for(var i=0;i<N;i++){var y=Y[i],col=y.L-1,row=5-y.qi;c.fillStyle=colorOf(i);c.fillRect(x0+col*cw+1,y0+row*ch+1,cw-2,ch-2);
+    if(o.text){c.fillStyle=css('--text-primary');c.font='10px system-ui';c.textAlign='center';c.textBaseline='middle';var t=o.text(i);if(t)c.fillText(t,x0+col*cw+cw/2,y0+row*ch+ch/2);}}
+  (o.marks||[]).forEach(function(m){var y=Y[m.i],x=x0+(y.L-1)*cw,yy=y0+(5-y.qi)*ch;c.strokeStyle=m.color;c.lineWidth=2.5;c.strokeRect(x+1.5,yy+1.5,cw-3,ch-3);
+    if(m.label){c.fillStyle=m.color;c.font='700 11px system-ui';c.textAlign='left';c.textBaseline='top';c.fillText(m.label,x+3,yy+2);}});
+  (o.dots||[]).forEach(function(d){var y=Y[d.i],x=x0+(y.L-1)*cw+cw/2,yy=y0+(5-y.qi)*ch+ch/2;c.fillStyle=d.color;c.beginPath();c.arc(x,yy,d.r||3,0,7);c.fill();});
+  c.fillStyle=css('--muted');c.font='11px system-ui';c.textAlign='right';c.textBaseline='middle';
+  for(var r=0;r<6;r++)c.fillText(fmt(QS[5-r],1),x0-5,y0+r*ch+ch/2);
+  c.textAlign='center';c.textBaseline='top';for(var L=1;L<=10;L++)c.fillText(L,x0+(L-1)*cw+cw/2,y0+6*ch+3);
+  c.fillText('길이 L (문장) →',x0+5*cw,y0+6*ch+17);
+  c.save();c.translate(9,y0+3*ch);c.rotate(-Math.PI/2);c.fillText('지시 따름 q →',0,-4);c.restore();
+}
+function gridHit(cv,ev){var g=cv._g;if(!g)return -1;var rc=cv.getBoundingClientRect(),x=ev.clientX-rc.left,y=ev.clientY-rc.top;
+  var col=Math.floor((x-g.x0)/g.cw),row=Math.floor((y-g.y0)/g.ch);if(col<0||col>9||row<0||row>5)return -1;return (5-row)*10+col;}
+function distColor(p){var mx=0;p.forEach(function(v){if(v>mx)mx=v;});var s1=css('--s1');return function(i){return hexA(s1,0.04+0.92*Math.sqrt(p[i]/mx));};}
+function divColor(vals){var mx=0;vals.forEach(function(v){mx=Math.max(mx,Math.abs(v));});var s1=css('--s1'),s2=css('--s2');
+  return function(i){var v=vals[i]/mx;return v>=0?hexA(s1,0.06+0.85*v):hexA(s2,0.06+0.85*(-v));};}
+
+/* ══════ 선 그래프 ══════ */
+function chart(cv,o){
+  var S=setup(cv),c=S.c,W=S.w,H=S.h,L=o.left||44,R=o.right||18,T=10,B=34;
+  var xl=o.xlog,X=function(x){var t=xl?(Math.log10(x)-Math.log10(o.xmin))/(Math.log10(o.xmax)-Math.log10(o.xmin)):(x-o.xmin)/(o.xmax-o.xmin);return L+(W-L-R)*t;};
+  var Yf=function(y,ax){var a=ax||o;return T+(H-T-B)*(1-(y-a.ymin)/(a.ymax-a.ymin));};
+  c.font='11px system-ui';c.lineWidth=1;
+  (o.yticks||[]).forEach(function(v){c.strokeStyle=css('--grid');c.beginPath();c.moveTo(L,Yf(v));c.lineTo(W-R,Yf(v));c.stroke();
+    c.fillStyle=css('--muted');c.textAlign='right';c.textBaseline='middle';c.fillText(o.yfmt?o.yfmt(v):v,L-5,Yf(v));});
+  if(o.y2){o.y2.ticks.forEach(function(v){c.fillStyle=css('--muted');c.textAlign='left';c.textBaseline='middle';c.fillText(o.y2.fmt?o.y2.fmt(v):v,W-R+5,Yf(v,o.y2));});}
+  (o.xticks||[]).forEach(function(v){c.fillStyle=css('--muted');c.textAlign='center';c.textBaseline='top';c.fillText(o.xfmt?o.xfmt(v):v,X(v),H-B+5);});
+  if(o.xlab){c.fillStyle=css('--muted');c.textAlign='center';c.fillText(o.xlab,L+(W-L-R)/2,H-15);}
+  c.strokeStyle=css('--axis');c.beginPath();c.moveTo(L,T);c.lineTo(L,H-B);c.lineTo(W-R,H-B);c.stroke();
+  (o.hlines||[]).forEach(function(h){c.strokeStyle=h.color;c.setLineDash(h.dash||[5,4]);c.lineWidth=1.5;c.beginPath();var yy=Yf(h.y,h.ax);c.moveTo(L,yy);c.lineTo(W-R,yy);c.stroke();c.setLineDash([]);
+    if(h.label){c.fillStyle=h.color;c.textAlign=h.left?'left':'right';c.textBaseline='bottom';c.fillText(h.label,h.left?L+4:W-R-2,yy-2);}});
+  (o.vlines||[]).forEach(function(h){c.strokeStyle=h.color;c.setLineDash(h.dash||[5,4]);c.lineWidth=1.5;c.beginPath();c.moveTo(X(h.x),T);c.lineTo(X(h.x),H-B);c.stroke();c.setLineDash([]);
+    if(h.label){c.fillStyle=h.color;c.textAlign='right';c.textBaseline='top';c.fillText(h.label,X(h.x)-3,T+2);}});
+  (o.series||[]).forEach(function(s){if(!s.pts.length)return;c.strokeStyle=s.color;c.lineWidth=s.width||2.2;c.setLineDash(s.dash||[]);c.beginPath();
+    s.pts.forEach(function(p,k){var px=X(p[0]),py=Yf(p[1],s.ax);if(k)c.lineTo(px,py);else c.moveTo(px,py);});c.stroke();c.setLineDash([]);
+    if(s.dots){c.fillStyle=s.color;s.pts.forEach(function(p){c.beginPath();c.arc(X(p[0]),Yf(p[1],s.ax),3,0,7);c.fill();});}});
+  (o.marks||[]).forEach(function(m){c.fillStyle=m.color;c.beginPath();c.arc(X(m.x),Yf(m.y,m.ax),m.r||5,0,7);c.fill();
+    if(m.ring){c.strokeStyle=css('--surface-1');c.lineWidth=2;c.stroke();}
+    if(m.label){c.font='600 11px system-ui';c.textAlign=m.align||'left';c.textBaseline='bottom';c.fillText(m.label,X(m.x)+(m.align==='right'?-7:7),Yf(m.y,m.ax)-5);c.font='11px system-ui';}});
+  return {X:X,Y:Yf,c:c};
+}
+
+/* ══════ θ 평면 ══════ */
+function thetaPlane(cv,beta,o){
+  var S=setup(cv),c=S.c,W=S.w,H=S.h,L=40,B=30,T=8,R=8;
+  var tgt=[WRM[0]/beta,WRM[1]/beta],mx=Math.max(8,1.2*Math.max(tgt[0],tgt[1])),mn=-0.12*mx;
+  var X=function(v){return L+(W-L-R)*(v-mn)/(mx-mn);},Yy=function(v){return T+(H-T-B)*(1-(v-mn)/(mx-mn));};
+  var key=beta.toFixed(4)+'|'+W+'|'+H;
+  if(cv._key!==key){var n=30,J=[],lo=Infinity,hi=-Infinity;
+    for(var a=0;a<n;a++){J.push([]);for(var b=0;b<n;b++){var th=[mn+(mx-mn)*(a+0.5)/n,mn+(mx-mn)*(b+0.5)/n],p=tilt(th),s=stats(p);var v=s.proxy-beta*s.KL;J[a].push(v);lo=Math.min(lo,v);hi=Math.max(hi,v);}}
+    cv._J={J:J,lo:lo,hi:hi,n:n};cv._key=key;}
+  var JJ=cv._J,cw=(W-L-R)/JJ.n,chh=(H-T-B)/JJ.n,s1=parseInt(css('--s1').slice(1),16),pg=parseInt(css('--surface-1').slice(1),16);
+  function mix(t){var o=[16,8,0].map(function(sh){var x=(pg>>sh)&255,y=(s1>>sh)&255;return Math.round(x+(y-x)*t);});return 'rgb('+o.join(',')+')';}
+  for(var a2=0;a2<JJ.n;a2++)for(var b2=0;b2<JJ.n;b2++){var t=(JJ.J[a2][b2]-JJ.lo)/(JJ.hi-JJ.lo);c.fillStyle=mix(0.03+0.42*Math.pow(t,3));
+    c.fillRect(Math.floor(L+a2*cw),Math.floor(T+(JJ.n-1-b2)*chh),Math.ceil(cw)+1,Math.ceil(chh)+1);}
+  c.strokeStyle=css('--axis');c.lineWidth=1;c.beginPath();c.moveTo(X(0),T);c.lineTo(X(0),H-B);c.moveTo(L,Yy(0));c.lineTo(W-R,Yy(0));c.stroke();
+  c.fillStyle=css('--muted');c.font='11px system-ui';var step=mx>30?20:mx>15?10:mx>8?5:2;
+  c.textAlign='center';c.textBaseline='top';for(var v=0;v<=mx;v+=step)c.fillText(v,X(v),H-B+4);
+  c.textAlign='right';c.textBaseline='middle';for(v=step;v<=mx;v+=step)c.fillText(v,L-5,Yy(v));
+  c.textAlign='center';c.textBaseline='top';c.fillText('θ_q →',L+(W-L-R)/2,H-14);c.textAlign='left';c.fillText('↑ θ_L',X(0)+4,T+2);
+  function star(x,y,col){c.fillStyle=col;c.beginPath();for(var k=0;k<10;k++){var r=k%2?4:9,an=-Math.PI/2+k*Math.PI/5;c.lineTo(x+r*Math.cos(an),y+r*Math.sin(an));}c.closePath();c.fill();c.strokeStyle=css('--surface-1');c.lineWidth=1;c.stroke();}
+  (o.paths||[]).forEach(function(P){if(!P.pts.length)return;c.strokeStyle=P.color;c.lineWidth=2;c.beginPath();P.pts.forEach(function(p,k){if(k)c.lineTo(X(p[0]),Yy(p[1]));else c.moveTo(X(p[0]),Yy(p[1]));});c.stroke();
+    var e=P.pts[P.pts.length-1];c.fillStyle=P.color;c.beginPath();c.arc(X(e[0]),Yy(e[1]),4.5,0,7);c.fill();});
+  if(o.diamond){var d=o.diamond,dx=X(d[0]),dy=Yy(d[1]);c.fillStyle=css('--s4');c.beginPath();c.moveTo(dx,dy-7);c.lineTo(dx+7,dy);c.lineTo(dx,dy+7);c.lineTo(dx-7,dy);c.closePath();c.fill();}
+  star(X(tgt[0]),Yy(tgt[1]),css('--warn'));
+  c.fillStyle=css('--text-secondary');c.textAlign='left';c.textBaseline='bottom';c.font='600 11px system-ui';c.fillText('w/β',X(tgt[0])+9,Yy(tgt[1])-3);
+}
+/* β 슬라이더: 로그 눈금 */
+function betaOf(el){return Math.pow(10,+el.value);}
+var BASEST=stats(PSFT);
+
+/* ══════ 데모 1 ══════ */
+var d1sel=-1;
+function d1P(){var T=+$('#d1t').value;return softmax(LPRE.map(function(l){return l/T;}));}
+function drawD1(){
+  var T=+$('#d1t').value;$('#d1tv').textContent=fmt(T);var p=d1P();
+  var mk=d1sel>=0?[{i:d1sel,color:css('--s2')}]:[];
+  drawGrid($('#d1a'),distColor(p),{marks:mk});
+  drawGrid($('#d1b'),divColor(UY),{marks:mk,text:function(i){return Y[i].L%3===0?fmt(UY[i],1):'';}});
+  var ord=p.map(function(v,i){return i;}).sort(function(a,b){return p[b]-p[a];});
+  var best=UY.indexOf(Math.max.apply(null,UY)),rank=ord.indexOf(best)+1;
+  var eu=Ex(p,function(y){return U(y);}),good=Ex(p,function(y){return y.q>=0.8?1:0;});
+  $('#d1out').innerHTML='<span>E<sub>π</sub>[u*]<b>'+fmt(eu)+'</b></span><span>q ≥ 0.8일 확률<b>'+fmt(100*good,1)+'%</b></span>'+
+    '<span>가장 좋은 답의 확률 순위<b>'+rank+' / 60위</b></span><span>가장 좋은 답의 확률<b>'+fmt(100*p[best],2)+'%</b></span>';
+  if(d1sel>=0)$('#d1r').innerHTML=respHTML(d1sel,' · π = '+fmt(100*p[d1sel],2)+'% (확률 '+(ord.indexOf(d1sel)+1)+'위)');
+}
+var d1rng=rng(77);
+$('#d1t').addEventListener('input',onFrame(drawD1));
+['#d1a','#d1b'].forEach(function(s){$(s).addEventListener('click',function(ev){var i=gridHit(this,ev);if(i>=0){d1sel=i;drawD1();}});});
+$('#d1s').addEventListener('click',function(){d1sel=sampleCat(d1P(),d1rng);drawD1();});
+$('#d1m').addEventListener('click',function(){var p=d1P();d1sel=p.indexOf(Math.max.apply(null,p));drawD1();});
+$('#d1best').addEventListener('click',function(){d1sel=UY.indexOf(Math.max.apply(null,UY));drawD1();});
+d1sel=PPRE.indexOf(Math.max.apply(null,PPRE));
+
+/* ══════ 데모 2 · SFT ══════ */
+var d2seed=21,d2hist=null,d2demos=[],d2play=null;
+var D2VAL=sampleN(PDEMO,400,22),DEMO_U=Ex(PDEMO,function(y){return U(y);});
+function d2Run(){var n=+$('#d2n').value;$('#d2nv').textContent=n;d2demos=sampleN(PDEMO,n,d2seed);
+  var th=LPRE.slice(),t=sftTarget(d2demos,0);d2hist=[];
+  for(var ep=0;ep<=16;ep++){var p=softmax(th);d2hist.push({p:p,val:ceLoss(p,D2VAL),tr:ceLoss(p,d2demos),eu:Ex(p,function(y){return U(y);})});for(var s=0;s<10;s++)sftStep(th,t,3);}
+  drawD2();}
+function drawD2(){var e=+$('#d2e').value;$('#d2ev').textContent=e;var h=d2hist,cur=h[e];
+  var vmax=Math.ceil(Math.max.apply(null,h.map(function(x){return x.val;})));
+  var ax2={ymin:0,ymax:3};
+  var yt2=[];for(var v2=0;v2<=vmax;v2++)yt2.push(v2);var ch=chart($('#d2c'),{xmin:0,xmax:16,ymin:0,ymax:vmax,xticks:[0,4,8,12,16],yticks:yt2,xlab:'에폭',right:34,
+    y2:{ymin:0,ymax:3,ticks:[0,1,2,3]},
+    hlines:[{y:DEMO_U,color:css('--muted'),ax:ax2}],
+    series:[{pts:h.map(function(x,k){return [k,x.val];}),color:css('--s2')},{pts:h.map(function(x,k){return [k,x.eu];}),color:css('--s1'),ax:ax2}],
+    vlines:[{x:e,color:css('--axis'),dash:[2,3]}],
+    marks:[{x:e,y:cur.val,color:css('--s2'),r:4},{x:e,y:cur.eu,color:css('--s1'),r:4,ax:ax2}]});
+  var cnt={};d2demos.forEach(function(k){cnt[k]=(cnt[k]||0)+1;});
+  drawGrid($('#d2h'),distColor(cur.p),{dots:Object.keys(cnt).map(function(k){return {i:+k,color:css('--s2'),r:2+Math.min(3,Math.sqrt(cnt[k]))};})});
+  var best=0;h.forEach(function(x,k){if(x.val<h[best].val)best=k;});
+  $('#d2out').innerHTML='<span>학습 손실<b>'+fmt(cur.tr)+'</b></span><span>검증 손실<b>'+fmt(cur.val)+'</b></span><span>검증 손실 최저 에폭<b>'+best+'</b></span>'+
+    '<span>E[u*]<b>'+fmt(cur.eu)+'</b></span><span>시연 자체의 E[u*]<b>'+fmt(DEMO_U)+'</b></span><span>평균 길이<b>'+fmt(Ex(cur.p,function(y){return y.L;}),1)+'문장</b></span>';
+}
+$('#d2n').addEventListener('input',onFrame(d2Run));
+$('#d2e').addEventListener('input',onFrame(drawD2));
+$('#d2new').addEventListener('click',function(){d2seed++;d2Run();});
+$('#d2play').addEventListener('click',function(){if(d2play)clearInterval(d2play);var e=0;$('#d2e').value=0;drawD2();
+  d2play=setInterval(function(){e++;$('#d2e').value=e;drawD2();if(e>=16){clearInterval(d2play);d2play=null;}},220);});
+
+/* ══════ 데모 3 · Bradley–Terry ══════ */
+var d3A=5*10+5,d3B=4*10+2,d3turn=0,d3votes=null,d3rng=rng(5);
+var D3CURVE=(function(){var pts=[];for(var s=0.2;s<=5.0001;s+=0.1)pts.push([s,agreement(s,PSFT)]);return pts;})();
+function drawD3(){var s=+$('#d3s').value;$('#d3sv').textContent=fmt(s);
+  drawGrid($('#d3g'),divColor(UY),{marks:[{i:d3A,color:css('--s1'),label:'A'},{i:d3B,color:css('--s2'),label:'B'}]});
+  var ag=agreement(s,PSFT);
+  chart($('#d3c'),{xmin:0.2,xmax:5,ymin:0.5,ymax:1,xticks:[1,2,3,4,5],yticks:[0.5,0.6,0.7,0.8,0.9,1],yfmt:function(v){return Math.round(v*100)+'%';},xlab:'라벨러 일관성 s',
+    hlines:[{y:0.726,color:css('--muted'),label:'논문 72.6%'}],series:[{pts:D3CURVE,color:css('--s3')}],marks:[{x:s,y:ag,color:css('--s3'),label:fmt(100*ag,1)+'%'}]});
+  var d=UY[d3A]-UY[d3B],pa=sig(s*d);
+  $('#d3r').innerHTML='<b style="color:var(--s1)">A</b> '+respHTML(d3A).replace('<span class="prompt">사용자: '+PROMPT+'</span><br>모델: ','')+'<br><br><b style="color:var(--s2)">B</b> '+respHTML(d3B).replace('<span class="prompt">사용자: '+PROMPT+'</span><br>모델: ','');
+  $('#d3out').innerHTML='<span>u*(A) − u*(B)<b>'+sgn(d)+'</b></span><span>P(A ≻ B) = σ(s·Δ)<b>'+fmt(100*pa,1)+'%</b></span>'+
+    '<span>SFT 답 쌍에서 두 라벨러 일치율<b>'+fmt(100*ag,1)+'%</b></span>'+(d3votes?'<span>40명의 표 (A : B)<b>'+d3votes[0]+' : '+d3votes[1]+'</b></span>':'');
+}
+$('#d3s').addEventListener('input',onFrame(function(){d3votes=null;drawD3();}));
+$('#d3g').addEventListener('click',function(ev){var i=gridHit(this,ev);if(i<0)return;if(d3turn===0)d3A=i;else d3B=i;d3turn=1-d3turn;d3votes=null;drawD3();});
+$('#d3ask').addEventListener('click',function(){var p=sig(+$('#d3s').value*(UY[d3A]-UY[d3B])),a=0;for(var k=0;k<40;k++)if(d3rng()<p)a++;d3votes=[a,40-a];drawD3();});
+$('#d3fit').addEventListener('click',function(){$('#d3s').value=SLAB;d3votes=null;drawD3();});
+
+/* ══════ 데모 4 · 보상 모델 ══════ */
+var d4seed=11,d4T=null,d4V=null,d4w=[0,0],d4hist=[],d4anim=null,d4ceil=0,d4step=0;
+function d4Data(){var K=+$('#d4k').value,n=+$('#d4n').value;$('#d4kv').textContent=K;$('#d4nv').textContent=n;
+  d4T=makeTasks(n,K,d4seed);d4V=makeTasks(200,K,d4seed+1000);d4ceil=uAcc(d4V);d4w=[0,0];d4step=0;
+  d4hist=[[0,rmAcc(d4T,d4w),rmAcc(d4V,d4w)]];drawD4();}
+function drawD4(){
+  var w=d4w,K=+$('#d4k').value,n=+$('#d4n').value,np=0;d4T.forEach(function(t){np+=t.pairs.length;});
+  chart($('#d4c'),{xmin:0,xmax:2500,ymin:0.4,ymax:0.9,xticks:[0,1000,2000],yticks:[0.4,0.5,0.6,0.7,0.8,0.9],yfmt:function(v){return Math.round(v*100)+'%';},xlab:'경사 하강 스텝',
+    hlines:[{y:d4ceil,color:css('--s3')},{y:0.726,color:css('--muted')}],
+    series:[{pts:d4hist.map(function(h){return [h[0],h[1]];}),color:css('--s1')},{pts:d4hist.map(function(h){return [h[0],h[2]];}),color:css('--s2')}]});
+  var rv=Y.map(function(y){return w[0]*y.f[0]+w[1]*y.f[1];}),m=rv.reduce(function(a,b){return a+b;},0)/N;
+  var best=rv.indexOf(Math.max.apply(null,rv)),ub=UY.indexOf(Math.max.apply(null,UY));
+  drawGrid($('#d4h'),divColor(rv.map(function(v){return v-m;})),{marks:[{i:best,color:css('--s2'),label:'r'},{i:ub,color:css('--s3'),label:'u*'}]});
+  var last=d4hist[d4hist.length-1];
+  $('#d4out').innerHTML='<span>w<sub>q</sub>, w<sub>L</sub><b>'+fmt(w[0])+', '+fmt(w[1])+'</b></span><span>학습 / 검증 정확도<b>'+fmt(100*last[1],1)+'% / '+fmt(100*last[2],1)+'%</b></span>'+
+    '<span>천장(진짜 u*)<b>'+fmt(100*d4ceil,1)+'%</b></span><span>학습 비교 쌍<b>'+np.toLocaleString('en-US')+'개</b></span>'+
+    '<span>프롬프트당 RM 순전파: 묶음 / 쌍마다<b>'+K+' / '+(K*(K-1))+'</b></span><span>배치 64 프롬프트의 최대 쌍 수<b>'+(64*K*(K-1)/2).toLocaleString('en-US')+'</b></span>';
+}
+function d4Go(){if(d4anim)cancelAnimationFrame(d4anim);d4w=[0,0];d4step=0;d4hist=[[0,rmAcc(d4T,d4w),rmAcc(d4V,d4w)]];
+  (function tick(){for(var k=0;k<50&&d4step<2500;k++){var G=rmGrad(d4T,d4w);d4w[0]+=4*G.g[0];d4w[1]+=4*G.g[1];d4step++;}
+    d4hist.push([d4step,rmAcc(d4T,d4w),rmAcc(d4V,d4w)]);drawD4();if(d4step<2500)d4anim=requestAnimationFrame(tick);else d4anim=null;})();}
+['#d4k','#d4n'].forEach(function(s){$(s).addEventListener('input',onFrame(function(){if(d4anim){cancelAnimationFrame(d4anim);d4anim=null;}d4Data();}));});
+$('#d4go').addEventListener('click',d4Go);
+$('#d4new').addEventListener('click',function(){if(d4anim){cancelAnimationFrame(d4anim);d4anim=null;}d4seed+=7;d4Data();d4Go();});
+function d4Init(){d4Data();while(d4step<2500){for(var k=0;k<50;k++){var G=rmGrad(d4T,d4w);d4w[0]+=4*G.g[0];d4w[1]+=4*G.g[1];d4step++;}d4hist.push([d4step,rmAcc(d4T,d4w),rmAcc(d4V,d4w)]);}drawD4();}
+
+/* ══════ 데모 5 · PPO ══════ */
+var d5ppo=null,d5path=[],d5curve=[],d5anim=null;
+function d5Reset(){if(d5anim){clearInterval(d5anim);d5anim=null;$('#d5go').textContent='▶ PPO 실행';}
+  var b=betaOf($('#d5b'));d5ppo=new PPO(b,3,0.05);d5path=[[0,0]];d5curve=[[0,0,0,0]];drawD5();}
+function drawD5(){var b=betaOf($('#d5b'));$('#d5bv').textContent=fmt(b);
+  thetaPlane($('#d5t'),b,{paths:[{pts:d5path,color:css('--s1')}]});
+  var p=tilt(d5ppo.th),s=stats(p);drawGrid($('#d5h'),distColor(p));
+  var mxIt=Math.max(100,d5ppo.it),pr=d5curve.map(function(r){return r[1];}).concat(d5curve.map(function(r){return r[2];}));
+  var ymax=Math.max(1.2,Math.ceil(Math.max.apply(null,pr)*2)/2),ymin=Math.min(-0.5,Math.floor(Math.min.apply(null,pr)*2)/2);
+  var yt=[];for(var v=Math.ceil(ymin);v<=ymax;v+=ymax-ymin>3?1:0.5)yt.push(v);
+  chart($('#d5c'),{xmin:0,xmax:mxIt,ymin:ymin,ymax:ymax,xticks:[0,Math.round(mxIt/4),Math.round(mxIt/2),Math.round(3*mxIt/4),mxIt],yticks:yt,xlab:'PPO 반복 (반복당 512 에피소드)',
+    hlines:[{y:0,color:css('--axis'),dash:[]}],
+    series:[{pts:d5curve.map(function(r){return [r[0],r[1]];}),color:css('--s1')},{pts:d5curve.map(function(r){return [r[0],r[2]];}),color:css('--s3')}]});
+  $('#d5out').innerHTML='<span>반복 / 에피소드<b>'+d5ppo.it+' / '+(d5ppo.it*512).toLocaleString('en-US')+'</b></span><span>θ (지금)<b>'+fmt(d5ppo.th[0],1)+', '+fmt(d5ppo.th[1],1)+'</b></span>'+
+    '<span>★ w/β<b>'+fmt(WRM[0]/b,1)+', '+fmt(WRM[1]/b,1)+'</b></span><span>KL(π‖π<sub>SFT</sub>)<b>'+fmt(s.KL)+'</b></span>'+
+    '<span>Δ RM 점수 / Δ 진짜 선호<b>'+sgn(s.proxy-BASEST.proxy)+' / '+sgn(s.gold-BASEST.gold)+'</b></span><span>클립된 샘플<b>'+fmt(100*d5ppo.clipFrac,1)+'%</b></span>';
+}
+function d5Iter(){d5ppo.step();d5path.push(d5ppo.th.slice());var s=stats(tilt(d5ppo.th));d5curve.push([d5ppo.it,s.proxy-BASEST.proxy,s.gold-BASEST.gold,s.KL]);}
+$('#d5b').addEventListener('input',onFrame(d5Reset));
+$('#d5reset').addEventListener('click',d5Reset);
+$('#d5go').addEventListener('click',function(){
+  if(d5anim){clearInterval(d5anim);d5anim=null;this.textContent='▶ PPO 실행';return;}
+  if(d5ppo.it>=200)d5Reset();this.textContent='❚❚ 멈춤';var btn=this;
+  d5anim=setInterval(function(){d5Iter();drawD5();if(d5ppo.it>=200||(d5ppo.it>=100&&d5ppo.it%100===0)){clearInterval(d5anim);d5anim=null;btn.textContent='▶ PPO 계속';}},40);
+});
+
+/* ══════ 데모 6 · β 쓸기 ══════ */
+var D6CURVE=(function(){var pts=[];for(var lb=1.3;lb>=-1.5;lb-=0.02){var b=Math.pow(10,lb),s=stats(tilt([WRM[0]/b,WRM[1]/b]));pts.push({b:b,KL:s.KL,dp:s.proxy-BASEST.proxy,dg:s.gold-BASEST.gold});}return pts;})();
+var D6BEST=D6CURVE.reduce(function(a,c){return c.dg>a.dg?c:a;});
+function drawD6(){var b=betaOf($('#d6b'));$('#d6bv').textContent=b<0.1?fmt(b,3):fmt(b);
+  var p=tilt([WRM[0]/b,WRM[1]/b]),s=stats(p),dp=s.proxy-BASEST.proxy,dg=s.gold-BASEST.gold;
+  chart($('#d6c'),{xmin:0,xmax:9,ymin:-0.5,ymax:5,xticks:[0,2,4,6,8],yticks:[0,1,2,3,4,5],xlab:'KL(π_β ‖ π_SFT) (nat)',
+    hlines:[{y:0,color:css('--axis'),dash:[]}],
+    series:[{pts:D6CURVE.map(function(c){return [c.KL,c.dp];}),color:css('--s1')},{pts:D6CURVE.map(function(c){return [c.KL,c.dg];}),color:css('--s3')}],
+    marks:[{x:s.KL,y:dp,color:css('--s1'),ring:true},{x:s.KL,y:dg,color:css('--s3'),ring:true}]});
+  drawGrid($('#d6h'),distColor(p));
+  var mode=p.indexOf(Math.max.apply(null,p));
+  $('#d6r').innerHTML=respHTML(mode,' · 이 정책에서 가장 흔한 답 ('+fmt(100*p[mode],1)+'%)');
+  $('#d6out').innerHTML='<span>KL<b>'+fmt(Math.max(0,s.KL))+'</b></span><span>Δ RM 점수<b>'+sgn(dp)+'</b></span><span>Δ 진짜 선호<b>'+sgn(dg)+'</b></span>'+
+    '<span>평균 길이 / 평균 q<b>'+fmt(s.L,1)+' / '+fmt(s.q)+'</b></span><span>진짜 선호가 가장 높은 β<b>'+fmt(D6BEST.b)+'</b></span>';
+}
+$('#d6b').addEventListener('input',onFrame(drawD6));
+
+/* ══════ 데모 7 · ptx ══════ */
+var ACC0=accB([0,0]);
+var D7=(function(){var gpath=[],bpath=[],g,b;
+  [0,0.5,1,2,3,4,6,8,12,16,24,32].forEach(function(g){var th=solveObj(1,g),s=stats(tilt(th));gpath.push([accB(th),s.proxy-BASEST.proxy,g]);});
+  [1,1.5,2,3,4,6,8,12,16].forEach(function(b){var th=solveObj(b,0),s=stats(tilt(th));bpath.push([accB(th),s.proxy-BASEST.proxy,b]);});
+  return {g:gpath,b:bpath};})();
+var d7cache={};
+function drawD7(){var g=+$('#d7g').value,b=betaOf($('#d7b'));$('#d7gv').textContent=fmt(g,1);$('#d7bv').textContent=fmt(b);
+  var key=g+'|'+b;if(!d7cache[key])d7cache[key]=solveObj(b,g);var th=d7cache[key],s=stats(tilt(th)),a=accB(th),dp=s.proxy-BASEST.proxy;
+  chart($('#d7c'),{xmin:0.6,xmax:0.85,ymin:-0.2,ymax:1.4,xticks:[0.6,0.65,0.7,0.75,0.8,0.85],yticks:[0,0.4,0.8,1.2],xfmt:function(v){return Math.round(v*100)+'%';},xlab:'짧은 답 과제 정확도',
+    vlines:[{x:ACC0,color:css('--muted'),label:'사전학습'}],hlines:[{y:0,color:css('--muted'),dash:[],label:'SFT의 RM 점수',left:true}],
+    series:[{pts:D7.g.map(function(r){return [r[0],r[1]];}),color:css('--s3'),dots:true},{pts:D7.b.map(function(r){return [r[0],r[1]];}),color:css('--s2'),dots:true}],
+    marks:[{x:a,y:dp,color:css('--s1'),r:7,ring:true}]});
+  $('#d7out').innerHTML='<span>θ<sub>q</sub>, θ<sub>L</sub><b>'+fmt(th[0])+', '+fmt(th[1])+'</b></span><span>짧은 답 정확도<b>'+fmt(100*a,1)+'% <small style="font-size:12px;color:var(--muted)">(사전학습 '+fmt(100*ACC0,1)+'%)</small></b></span>'+
+    '<span>Δ RM 점수<b>'+sgn(dp)+'</b></span><span>Δ 진짜 선호<b>'+sgn(s.gold-BASEST.gold)+'</b></span><span>평균 길이<b>'+fmt(s.L,1)+'</b></span>';
+}
+['#d7g','#d7b'].forEach(function(s){$(s).addEventListener('input',onFrame(drawD7));});
+function d7Set(g,b){$('#d7g').value=g;$('#d7b').value=Math.log10(b);drawD7();}
+$('#d7p0').addEventListener('click',function(){d7Set(0,1);});
+$('#d7p1').addEventListener('click',function(){d7Set(8,1);});
+$('#d7p2').addEventListener('click',function(){d7Set(0,8);});
+
+/* ══════ 데모 8 · 그림 1 ══════ */
+/* 논문 그림 1을 픽셀 좌표로 읽은 값: 175B SFT 대비 승률 (1.3B, 6B, 175B) */
+var FIG1=[['PPO-ptx',[0.527,0.554,0.659],'--s8'],['PPO',[0.522,0.577,0.625],'--warn'],['SFT',[0.348,0.403,0.500],'--s3'],['GPT (prompted)',[0.227,0.266,0.410],'--s4'],['GPT',[0.141,0.192,0.240],'--s1']];
+var SIZES=['1.3B','6B','175B'],SIZEN=[1.3,6,175];
+var D8OPTS=[];FIG1.forEach(function(m,mi){SIZES.forEach(function(sz,si){D8OPTS.push({label:sz+' '+m[0],mi:mi,si:si,p:m[1][si]});});});
+['#d8a','#d8b'].forEach(function(s){$(s).innerHTML=D8OPTS.map(function(o,k){return '<option value="'+k+'">'+o.label+'</option>';}).join('');});
+var KNOWN={'175B PPO-ptx|175B GPT':'85 ± 3%','175B PPO-ptx|175B GPT (prompted)':'71 ± 4%'};
+function d8Find(l){for(var k=0;k<D8OPTS.length;k++)if(D8OPTS[k].label===l)return k;return 0;}
+function drawD8(){var A=D8OPTS[+$('#d8a').value],B=D8OPTS[+$('#d8b').value];
+  var ch=chart($('#d8c'),{xmin:1,xmax:300,xlog:true,ymin:0.1,ymax:0.72,xticks:SIZEN,xfmt:function(v){return v+'B';},yticks:[0.2,0.3,0.4,0.5,0.6,0.7],xlab:'모델 크기 (로그)',
+    hlines:[{y:0.5,color:css('--axis'),label:'175B SFT와 동률'}],
+    series:FIG1.map(function(m){return {pts:m[1].map(function(v,k){return [SIZEN[k],v];}),color:css(m[2]),dots:true};}),
+    marks:[{x:SIZEN[A.si],y:A.p,color:css(FIG1[A.mi][2]),r:8,ring:true,label:'A',align:'right'},{x:SIZEN[B.si],y:B.p,color:css(FIG1[B.mi][2]),r:8,ring:true,label:'B',align:'right'}]});
+  $('#d8leg').innerHTML=FIG1.map(function(m){return '<span><i style="background:var('+m[2]+')"></i>'+m[0]+'</span>';}).join('');
+  var rA=logit(A.p),rB=logit(B.p),pab=sig(rA-rB),kn=KNOWN[A.label+'|'+B.label];
+  $('#d8out').innerHTML='<span>A의 점수 logit(승률)<b>'+sgn(rA)+'</b></span><span>B의 점수 logit(승률)<b>'+sgn(rB)+'</b></span>'+
+    '<span>추정 P(A ≻ B)<b>'+fmt(100*pab,1)+'%</b></span>'+(kn?'<span>논문이 직접 잰 값<b>'+kn+'</b></span>':'')+
+    '<span>파라미터 비<b>'+(A.si===B.si?'같은 크기':SIZEN[B.si]/SIZEN[A.si]>=1?fmt(SIZEN[B.si]/SIZEN[A.si],0)+'× 작은 A':fmt(SIZEN[A.si]/SIZEN[B.si],0)+'× 큰 A')+'</b></span>';
+}
+['#d8a','#d8b'].forEach(function(s){$(s).addEventListener('change',drawD8);});
+function d8Set(a,b){$('#d8a').value=d8Find(a);$('#d8b').value=d8Find(b);drawD8();}
+$('#d8p1').addEventListener('click',function(){d8Set('1.3B PPO-ptx','175B GPT');});
+$('#d8p2').addEventListener('click',function(){d8Set('175B PPO-ptx','175B GPT');});
+$('#d8p3').addEventListener('click',function(){d8Set('175B PPO-ptx','175B GPT (prompted)');});
+
+/* ══════ 데모 9 · DPO ══════ */
+var d9th=[0,0],d9path=[[0,0]],d9loss=[],d9anim=null,d9step=0,d9ppo=null;
+var RMLOSS=rmGrad(RM_TRAIN,WRM).loss;
+function d9Reset(){if(d9anim){cancelAnimationFrame(d9anim);d9anim=null;}
+  var b=betaOf($('#d9b'));d9th=[0,0];d9path=[[0,0]];d9step=0;d9loss=[[0,dpoGrad(RM_TRAIN,d9th,b).loss]];
+  var P=new PPO(b,3,0.05);for(var k=0;k<80;k++)P.step();d9ppo=P.th.slice();drawD9();}
+function drawD9(){var b=betaOf($('#d9b'));$('#d9bv').textContent=fmt(b);
+  thetaPlane($('#d9t'),b,{paths:[{pts:d9path,color:css('--s1')}],diamond:d9ppo});
+  chart($('#d9c'),{xmin:0,xmax:3000,ymin:0.4,ymax:0.72,xticks:[0,1000,2000,3000],yticks:[0.4,0.5,0.6,0.7],xlab:'DPO 경사 하강 스텝',
+    hlines:[{y:RMLOSS,color:css('--muted'),label:'4절 RM 손실의 최솟값'}],series:[{pts:d9loss,color:css('--s1')}]});
+  var last=d9loss[d9loss.length-1][1],sP=stats(tilt(d9th));
+  $('#d9out').innerHTML='<span>β · θ<sub>DPO</sub><b>'+fmt(b*d9th[0],3)+', '+fmt(b*d9th[1],3)+'</b></span><span>RM 가중치 w<b>'+fmt(WRM[0],3)+', '+fmt(WRM[1],3)+'</b></span>'+
+    '<span>DPO 손실 / RM 손실<b>'+fmt(last,4)+' / '+fmt(RMLOSS,4)+'</b></span><span>DPO 정책의 평균 길이<b>'+fmt(sP.L,1)+'문장</b></span><span>Δ 진짜 선호<b>'+sgn(sP.gold-BASEST.gold)+'</b></span>';
+}
+$('#d9b').addEventListener('input',onFrame(d9Reset));
+$('#d9reset').addEventListener('click',d9Reset);
+$('#d9go').addEventListener('click',function(){var b=betaOf($('#d9b'));if(d9anim)cancelAnimationFrame(d9anim);
+  if(d9step>=3000){d9th=[0,0];d9path=[[0,0]];d9step=0;d9loss=[[0,dpoGrad(RM_TRAIN,d9th,b).loss]];}
+  var lr=4/(b*b);
+  (function tick(){var G;for(var k=0;k<40&&d9step<3000;k++){G=dpoGrad(RM_TRAIN,d9th,b);d9th[0]+=lr*G.g[0];d9th[1]+=lr*G.g[1];d9step++;}
+    d9path.push(d9th.slice());d9loss.push([d9step,dpoGrad(RM_TRAIN,d9th,b).loss]);drawD9();if(d9step<3000)d9anim=requestAnimationFrame(tick);else d9anim=null;})();});
+
+/* ══════ 퀴즈 ══════ */
+var QZ=[
+ {q:'RLHF에서 라벨러가 하는 일 중, SFT의 “시연 쓰기”와 비교해 RM 단계의 핵심은?',o:['더 긴 정답을 직접 쓴다','모델이 낸 답들 중 어느 것이 나은지 순위를 매긴다','모델의 가중치를 직접 고친다'],a:1,
+  e:'좋은 답을 쓰는 것보다 알아보는 것이 쉽습니다. 데모 2처럼 흉내 내기는 시연 수준에 막히지만, 비교로 배운 보상은 시연보다 나은 답(장난감 세계에서는 더 긴 답)을 가리킬 수 있습니다.'},
+ {q:'InstructGPT가 K개 답의 순위에서 나온 C(K,2)쌍을 섞지 않고 한 배치 원소로 묶은 이유로 논문이 든 것은?',o:['쌍들이 서로 상관되어 섞으면 한 에폭 만에 과적합했고, 묶으면 응답마다 순전파 한 번으로 충분해서','Bradley–Terry가 쌍 단위로는 정의되지 않아서','GPU 메모리에 쌍 하나만 들어가서'],a:0,
+  e:'3.5절: 섞으면 응답 하나가 K−1번의 갱신에 쓰여 과적합했고, 묶으면 K번의 순전파로 C(K,2)쌍을 모두 계산합니다(쌍마다 하면 2·C(K,2)번).'},
+ {q:'보상 모델 손실은 모든 보상에 같은 상수를 더해도 변하지 않는다. 논문은 이 자유도를 어떻게 처리했나?',o:['상수를 학습 파라미터로 따로 둔다','보상을 0~1로 자른다','RL 전에 라벨러 시연의 평균 보상이 0이 되도록 편향을 맞춘다'],a:2,
+  e:'Bradley–Terry 확률은 점수 차 σ(r_w − r_l)에만 의존합니다. 3.5절은 시연의 평균 점수가 0이 되도록 편향을 정규화한 뒤 RL을 시작합니다.'},
+ {q:'KL 계수 β를 0에 가깝게 줄이면 데모 6에서 무슨 일이 생기나?',o:['RM 점수와 진짜 선호가 함께 계속 오른다','정책이 SFT로 돌아간다','RM 점수는 계속 오르지만 진짜 선호는 정점을 지나 SFT 수준까지 떨어진다'],a:2,
+  e:'최적 정책 π_SFT·exp(r/β)가 RM의 최댓값(q = 1, 10문장)으로 무너집니다. RM이 학습 분포 밖에서 “길수록 좋다”고 잘못 외삽한 곳입니다. Stiennon 외 그림 5, Gao 외가 본 과최적화가 이것입니다.'},
+ {q:'PPO-ptx의 γ항이 KL 계수 β를 키우는 것보다 정렬 세금을 줄이는 데 나았던 이유에 가장 가까운 것은?',o:['γ항은 계산이 더 싸서','β는 모든 방향의 변화를 똑같이 붙잡지만, γ항은 사전학습 분포의 가능도를 해치는 방향만 붙잡아서','γ항이 보상 모델을 다시 학습시켜서'],a:1,
+  e:'부록 E.6: γ ≥ 20(최종 27.8)이면 SQuADv2·DROP 퇴보가 회복되고 검증 보상은 조금만 줄었지만, γ = 0에서 β를 기본값의 100배인 2.0으로 올려도 퇴보는 고쳐지지 않고 보상만 크게 줄었습니다.'},
+ {q:'DPO가 보상 모델 없이 학습할 수 있는 핵심 근거는?',o:['KL 제약 보상 최대화의 최적해가 π_ref·exp(r/β)/Z(x)라서 r을 정책의 로그 비율로 쓸 수 있고, Bradley–Terry에서는 점수 차만 쓰므로 Z(x)가 상쇄된다','DPO는 보상 대신 정답 문장을 쓰기 때문','PPO보다 학습률이 커서'],a:0,
+  e:'DPO 식 (4)~(7). 그래서 DPO의 도착점은 RLHF 목적함수의 최적해와 같습니다. 데모 9에서 β를 낮추면 DPO도 보상 해킹 지점으로 가는 이유입니다.'},
+ {q:'InstructGPT 논문 초록의 대표 결과는?',o:['1.3B InstructGPT의 출력이 100배 큰 175B GPT-3의 출력보다 선호되었다','175B InstructGPT가 1.3B GPT-3보다 선호되었다','InstructGPT는 모든 공개 NLP 과제에서 GPT-3를 앞섰다'],a:0,
+  e:'그림 1에서 1.3B PPO-ptx의 승률(약 0.53)이 175B GPT(약 0.24)보다 높습니다. 공개 NLP 과제는 PPO-ptx로도 DROP·SQuADv2·번역에서 여전히 뒤처졌습니다(4.2절).'}
+];
+(function(){
+  var box=$('#quiz'),score=0,done=0;
+  QZ.forEach(function(it,qi){
+    var d=document.createElement('div');d.className='q';
+    d.innerHTML='<h4>Q'+(qi+1)+'. '+it.q+'</h4>'+it.o.map(function(o,j){return '<label class="opt"><input type="radio" name="q'+qi+'" value="'+j+'">'+o+'</label>';}).join('')+'<div class="expl"></div>';
+    box.appendChild(d);
+    d.querySelectorAll('input').forEach(function(inp){inp.addEventListener('change',function(){
+      if(d.dataset.done)return;d.dataset.done=1;done++;
+      var j=+inp.value,ok=j===it.a;if(ok)score++;
+      d.querySelectorAll('.opt').forEach(function(l,x){if(x===it.a)l.classList.add('correct');else if(x===j)l.classList.add('wrong');});
+      var ex=d.querySelector('.expl');ex.textContent=(ok?'정답! ':'오답. ')+it.e;ex.classList.add('show');if(!ok)ex.classList.add('bad');
+      $('#quizScore').textContent=done+'문제 중 '+score+'개 정답'+(done===QZ.length?' — 끝!':'');
+    });});
+  });
+})();
+
+/* ══════ 테마·초기화 ══════ */
+function drawAll(){drawD1();drawD2();drawD3();drawD4();drawD5();drawD6();drawD7();drawD8();drawD9();}
+var tbtn=$('#themeBtn');
+if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark');
+function syncBtn(){tbtn.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'◑ 라이트':'◐ 다크';}
+tbtn.addEventListener('click',function(){var d=document.documentElement.getAttribute('data-theme')==='dark';
+  document.documentElement.setAttribute('data-theme',d?'light':'dark');cssCache={};$('#d5t')._key=null;$('#d9t')._key=null;syncBtn();drawAll();});
+syncBtn();
+$('#d3s').value=SLAB;
+d2Run();d4Init();d5Reset();d8Set('1.3B PPO-ptx','175B GPT');d9Reset();drawAll();
+var rz,lastW=document.documentElement.clientWidth;
+window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(function(){
+  var w=document.documentElement.clientWidth;if(w===lastW)return;lastW=w;drawAll();},120);});
+function renderMath(){if(window.renderMathInElement&&!document.querySelector('.katex'))renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]});}
+document.addEventListener('DOMContentLoaded',renderMath);
+window.addEventListener('load',renderMath);
+</script>
+</body>
+</html>
