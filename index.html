@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RLHF — 사람의 선택을 점수로 바꾸기</title>
-<meta name="description" content="InstructGPT(Ouyang et al., NeurIPS 2022)의 RLHF를 브라우저에서 직접 계산하며 배우는 인터랙티브 교육 자료. 사전학습과 SFT, Bradley–Terry 보상 모델 학습, PPO, KL β와 보상 해킹, ptx와 정렬 세금, 1.3B가 175B를 이긴 결과, DPO의 닫힌 해까지.">
+<title>How RLHF Works — 사람의 선택을 점수로 바꾸기</title>
+<meta name="description" content="RLHF(사람의 피드백으로 하는 강화학습)를 기초부터 브라우저에서 직접 계산하며 배우는 인터랙티브 교육 자료. 흉내 내기(SFT)의 천장, 강화학습과 정책 기울기, 손으로 쓴 보상의 한계, Bradley–Terry와 보상 모델, PPO와 KL, 보상 해킹, DPO까지.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -163,19 +163,21 @@ sup.fn a{text-decoration:none;font-weight:700;padding:0 2px}
 select{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)}
 .sel{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;color:var(--text-secondary);margin-top:12px}
 canvas.click{cursor:pointer}
+.ctrl label.chk{justify-content:flex-start;cursor:pointer;font-size:14px;padding-bottom:2px}
+.ctrl label.chk input{margin-right:6px;accent-color:var(--s1)}
 </style>
 </head>
 <body>
 <button class="tog" id="themeBtn" type="button">◐ 다크</button>
 <div class="wrap">
 <header class="hero">
-  <p class="kicker">정렬 · Ouyang et al. (NeurIPS 2022) · InstructGPT</p>
+  <p class="kicker">정렬 · RLHF 기초 · Christiano 2017 → InstructGPT 2022 → DPO 2023</p>
   <h1>RLHF — 사람의 선택을 점수로 바꾸기</h1>
-  <p class="sub">GPT-3는 웹 문서의 다음 말을 맞히도록 배웠습니다. “개구리 이야기를 써 줘”라고 하면 이야기 대신 비슷한 지시문을 줄줄이 이어 쓰기도 합니다. 웹에는 그런 목록이 흔하니까요. InstructGPT 논문은 이 간극을 사람의 피드백으로 메웠습니다. 사람에게 정답을 쓰게 하는 데서 멈추지 않고 <strong>모델이 낸 답 중 나은 쪽을 고르게</strong> 하고, 그 비교를 점수로 바꾼 <strong>보상 모델</strong>을 최대화하되, 출발한 모델에서 <strong>너무 멀어지지 않게(KL)</strong> 붙잡습니다. 이 페이지는 응답 60개짜리 장난감 세계에서 그 세 단계를 전부 브라우저로 돌려 봅니다.</p>
+  <p class="sub">RLHF는 Reinforcement Learning from Human Feedback, 곧 <strong>사람의 피드백으로 하는 강화학습</strong>입니다. ChatGPT 같은 모델이 “다음 말 맞히기”에서 “시킨 일 하기”로 넘어갈 때 쓰인 방법입니다. 이 페이지는 강화학습을 모른다고 가정하고 처음부터 갑니다. 왜 흉내 내기만으로는 부족한지, 강화학습이 무엇인지, 점수를 손으로 쓸 수 없을 때 어떻게 하는지를 차례로 보고, 사람에게 <strong>둘 중 나은 쪽을 고르게</strong> 해서 <strong>보상 모델</strong>을 만들고 그 점수를 올리되 출발한 모델에서 <strong>너무 멀어지지 않게(KL)</strong> 붙잡는 데까지 갑니다. 응답 60개짜리 장난감 세계에서 모든 단계를 브라우저로 직접 돌립니다.</p>
 </header>
 
 <div class="key"><span class="lbl">핵심 메시지</span>
-<p>사람은 정답을 쓰는 대신 둘 중 나은 쪽을 고르고, 그 비교를 점수로 바꾼 보상 모델을 최대화하되 원래 모델에서 너무 멀어지지 않게(KL) 붙잡는다. 이렇게 붙잡은 목적함수의 최적해는 \(\pi_{\text{SFT}}\cdot e^{r/\beta}\)라는 닫힌 꼴이라서, 보상 모델이 틀린 곳까지 그대로 따라가고(β가 작을수록 더), DPO는 같은 목적을 보상 모델 없이 한 번에 푼다.</p>
+<p>강화학습은 점수만 있으면 배우지만 “좋은 답”의 점수는 손으로 쓸 수 없다. 그래서 사람은 정답을 쓰는 대신 둘 중 나은 쪽을 고르고, 그 비교를 점수로 바꾼 보상 모델을 최대화하되 원래 모델에서 너무 멀어지지 않게(KL) 붙잡는다. 이렇게 붙잡은 목적함수의 최적해는 \(\pi_{\text{SFT}}\cdot e^{r/\beta}\)라는 닫힌 꼴이라서, 보상 모델이 틀린 곳까지 그대로 따라가고(β가 작을수록 더), DPO는 같은 목적을 보상 모델 없이 한 번에 푼다.</p>
 </div>
 
 <nav class="toc">
@@ -183,14 +185,15 @@ canvas.click{cursor:pointer}
   <ol>
     <li><a href="#s1">다음 말 맞히기 ≠ 지시 따르기</a></li>
     <li><a href="#s2">SFT: 사람이 쓴 답을 흉내 내기</a></li>
-    <li><a href="#s3">쓰는 대신 고르기: Bradley–Terry</a></li>
-    <li><a href="#s4">비교를 점수로: 보상 모델 학습</a></li>
-    <li><a href="#s5">보상을 올린다: PPO</a></li>
-    <li><a href="#s6">β와 보상 해킹</a></li>
-    <li><a href="#s7">ptx와 정렬 세금</a></li>
-    <li><a href="#s8">결과: 1.3B가 175B를 이긴다</a></li>
+    <li><a href="#s3">강화학습 3분 요약: 뽑고, 점수 받고, 고친다</a></li>
+    <li><a href="#s4">그 점수는 누가 주나: 손으로 쓴 보상</a></li>
+    <li><a href="#s5">쓰는 대신 고르기: Bradley–Terry</a></li>
+    <li><a href="#s6">비교를 점수로: 보상 모델 학습</a></li>
+    <li><a href="#s7">보상을 올리되 붙잡는다: PPO와 KL</a></li>
+    <li><a href="#s8">β와 보상 해킹</a></li>
     <li><a href="#s9">DPO: 같은 목적함수의 닫힌 해</a></li>
-    <li><a href="#s10">확인 퀴즈</a></li>
+    <li><a href="#s10">한 장 정리</a></li>
+    <li><a href="#s11">확인 퀴즈</a></li>
   </ol>
 </nav>
 
@@ -199,12 +202,12 @@ canvas.click{cursor:pointer}
 <p>프롬프트는 “개구리에 관한 이야기를 써 줘.” 하나뿐입니다. 응답은 두 가지 성질로 정해집니다. <strong>지시 따름 q</strong>(0, 0.2, …, 1의 6단계: 0이면 다른 지시문을 이어 쓰고, 1이면 제대로 된 이야기)와 <strong>길이 L</strong>(1~10문장)입니다. 6 × 10 = 60개의 응답 각각에 실제 문장이 붙어 있어서 클릭하거나 뽑아서 읽어 볼 수 있습니다.</p>
 <p>라벨러가 속으로 매기는 진짜 선호는 다음 식으로 정했습니다. 모델은 이 식을 볼 수 없고, 라벨러의 선택을 통해서만 알 수 있습니다.</p>
 <p class="big">\(u^*(q, L) = 4q - 0.12\,(L-6)^2\)</p>
-<p>지시를 잘 따를수록 좋고, 길이는 6문장 언저리가 가장 좋습니다. 논문의 RL 환경도 “프롬프트를 보여 주고, 응답 하나를 받고, 보상을 주고 끝나는” <strong>밴딧</strong> 환경입니다(3.5절). 그래서 응답 하나를 행동 하나로 보는 이 축소판은 구조가 같고, 규모만 다릅니다. 이 세계의 숫자(β, γ 등)는 논문 값과 단위가 다르니 크기 비교는 하지 마세요. 논문 숫자는 따로 표시합니다.</p>
+<p>지시를 잘 따를수록 좋고, 길이는 6문장 언저리가 가장 좋습니다. InstructGPT 논문(Ouyang 외, 2022)의 RL 환경도 “프롬프트를 보여 주고, 응답 하나를 받고, 보상을 주고 끝나는” <strong>밴딧</strong> 환경입니다(3.5절). 그래서 응답 하나를 행동 하나로 보는 이 축소판은 구조가 같고, 규모만 다릅니다. 이 세계의 숫자(β, γ 등)는 논문 값과 단위가 다르니 크기 비교는 하지 마세요. 논문 숫자는 따로 표시합니다. 논문 이름 없이 절·식 번호만 적은 인용은 InstructGPT 논문의 것입니다.</p>
 </div>
 
 <!-- ───────── 1 ───────── -->
 <h2 id="s1">1. 다음 말 맞히기 ≠ 지시 따르기</h2>
-<p>논문 1절의 진단은 한 문장입니다. 대형 언어 모델의 학습 목표인 “인터넷 웹 페이지의 다음 토큰 예측”은 “사용자의 지시를 도움이 되고 안전하게 따르라”는 목표와 <strong>다르다</strong>. 저자들은 이것을 언어 모델링 목표가 <em>misaligned</em>되어 있다고 부릅니다. 모델을 키운다고 이 차이가 저절로 사라지지 않는다는 것이 초록의 첫 문장이기도 합니다.</p>
+<p>InstructGPT 논문 1절의 진단은 한 문장입니다. 대형 언어 모델의 학습 목표인 “인터넷 웹 페이지의 다음 토큰 예측”은 “사용자의 지시를 도움이 되고 안전하게 따르라”는 목표와 <strong>다르다</strong>. 저자들은 이것을 언어 모델링 목표가 <em>misaligned</em>되어 있다고 부릅니다. 모델을 키운다고 이 차이가 저절로 사라지지 않는다는 것이 초록의 첫 문장이기도 합니다.</p>
 <p>논문 그림 8에 이 차이가 그대로 나옵니다. 프랑스어로 “개구리 이야기를 써 줘”라고 했을 때 GPT-3 175B는 이야기를 쓰지 않고 “~에 관한 이야기를 써 줘”라는 지시문을 세 개 더 이어 썼습니다. 웹에서는 지시문 다음에 또 지시문이 나오는 목록이 흔하므로, 다음 말 맞히기로 보면 틀린 답이 아닙니다.</p>
 
 <div class="demo">
@@ -225,7 +228,7 @@ canvas.click{cursor:pointer}
   <div class="resp" id="d1r"></div>
   <div class="readout" id="d1out"></div>
 </div>
-<p>가장 그럴듯한 답은 지시문 목록이고, 가장 좋은 답(q = 1, 6문장)은 확률 순위로 한참 뒤에 있습니다. 온도를 낮추면 분포가 가장 그럴듯한 쪽으로 더 몰릴 뿐 좋은 답 쪽으로 가지 않습니다. 디코딩을 바꾸는 것으로는 안 되고, <strong>분포 자체</strong>를 옮겨야 합니다. 논문은 그 일을 세 단계로 합니다(그림 2).</p>
+<p>가장 그럴듯한 답은 지시문 목록이고, 가장 좋은 답(q = 1, 6문장)은 확률 순위로 한참 뒤에 있습니다. 온도를 낮추면 분포가 가장 그럴듯한 쪽으로 더 몰릴 뿐 좋은 답 쪽으로 가지 않습니다. 디코딩을 바꾸는 것으로는 안 되고, <strong>분포 자체</strong>를 옮겨야 합니다. InstructGPT는 그 일을 세 단계로 했고(그림 2), 뒤의 두 단계가 RLHF입니다. 이 페이지는 이 세 단계를 순서대로 따라가되, 그 사이에 강화학습이 무엇인지(3절)와 왜 사람에게 물어야 하는지(4절)를 끼워 넣습니다.</p>
 <div class="flow"><span>① SFT: 시연을 흉내</span><em>→</em><span>② RM: 비교로 보상 모델 학습</span><em>→</em><span>③ PPO: 보상 최대화 + KL</span></div>
 
 <!-- ───────── 2 ───────── -->
@@ -254,19 +257,88 @@ canvas.click{cursor:pointer}
 </div>
 <p>n = 12로 두면 검증 손실은 1에폭 근처에서 바닥을 찍고 다시 오르는데, 사람 선호 E[u*]는 계속 오릅니다. 논문도 같은 것을 보고했습니다. SFT 모델은 1에폭 뒤 검증 손실로는 과적합하지만, 더 오래 학습할수록 RM 점수와 사람 선호는 좋아져서 최종 모델은 RM 점수로 골랐습니다(3.5절). 과적합이 시연 칸에 확률을 몰아주는 일인데, 그 칸들이 모두 좋은 답이기 때문입니다.</p>
 <p>그리고 한계도 보입니다. n을 200까지 올려도 E[u*]는 <strong>시연 자체의 점수</strong>(회색 점선)를 넘지 못합니다. 흉내 내기의 천장은 흉내 내는 대상입니다. 시연이 짧으면 모델도 짧게 씁니다.</p>
+<p>천장을 넘으려면 “이 답을 따라 해라”가 아니라 “<strong>이 답은 몇 점이다</strong>”라는 신호가 필요합니다. 점수만 받고 배우는 방법이 강화학습입니다.</p>
 
 <!-- ───────── 3 ───────── -->
-<h2 id="s3">3. 쓰는 대신 고르기: Bradley–Terry</h2>
-<p>좋은 답을 쓰는 것보다 두 답 중 나은 쪽을 알아보는 것이 훨씬 쉽습니다. Christiano 외(2017)는 이 점을 출발점으로 삼았습니다. 사람이 시범을 보일 수는 없어도 <strong>알아볼 수는 있는</strong> 행동(예: 시뮬레이션 로봇의 백플립)을 사람의 비교만으로 가르쳤고, 백플립은 질문 900개, 1시간이 채 안 걸렸습니다(3.2절). 피드백은 에이전트 상호작용의 1%도 안 되는 분량이었습니다(초록).</p>
+<h2 id="s3">3. 강화학습 3분 요약: 뽑고, 점수 받고, 고친다</h2>
+<p>지도 학습(SFT)은 정답을 보여 줍니다. 강화학습(RL)은 정답을 보여 주지 않고, 모델이 낸 답에 <strong>점수</strong>만 매겨 줍니다. 용어는 네 개면 충분합니다.</p>
+<div class="tw"><table>
+  <thead><tr><th>용어</th><th>뜻</th><th>이 페이지에서는</th></tr></thead>
+  <tbody>
+  <tr><td>정책 π</td><td>상황을 보고 행동을 고르는 확률분포</td><td>프롬프트를 보고 응답을 내는 언어 모델</td></tr>
+  <tr><td>행동 y</td><td>정책이 고른 것</td><td>응답 60개 중 하나</td></tr>
+  <tr><td>보상 r(y)</td><td>그 행동이 얼마나 좋았는지를 나타내는 숫자 하나</td><td>응답에 매긴 점수</td></tr>
+  <tr><td>목표</td><td>보상의 기댓값 \(\mathbb E_{y\sim\pi}[r(y)]\)를 크게</td><td>평균적으로 점수 높은 응답을 내기</td></tr>
+  </tbody>
+</table></div>
+<p>바둑처럼 여러 수를 두고 나서야 승패가 나오는 문제에서는 “어느 수 덕분에 이겼나”를 가리는 일이 어렵지만, 언어 모델의 RLHF는 응답 하나에 점수 하나가 붙고 끝나는 가장 단순한 형태(밴딧)입니다. 그래서 필요한 식도 하나입니다.</p>
+<div class="eq">
+  $$\nabla_\theta\,\mathbb E_{y\sim\pi_\theta}\big[r(y)\big] = \mathbb E_{y\sim\pi_\theta}\Big[\big(r(y) - b\big)\,\nabla_\theta \log \pi_\theta(y)\Big]$$
+  <span class="note">정책 기울기(REINFORCE, Williams 1992). 답을 뽑아 보고, 점수가 기준선 b(보통 평균 점수)보다 높으면 그 답의 확률을 올리고, 낮으면 내립니다. b는 무엇을 넣어도 기댓값이 변하지 않고 분산만 줄여 줍니다.</span>
+</div>
+<p>이 식에서 눈여겨볼 점은 \(r\)을 <strong>미분하지 않는다</strong>는 것입니다. 기울기는 \(\log\pi_\theta\)에만 걸리고, 보상은 뽑힌 답에 숫자를 매겨 주기만 하면 됩니다. 채점 프로그램이든, 다른 모델이든, 사람의 판단이든 보상이 될 수 있습니다. 사람의 피드백으로 학습하는 데 강화학습을 쓰는 이유가 여기에 있습니다.</p>
+<p>우선 답마다 진짜 선호 u*를 정확히 알려 주는 채점자가 있다고 <strong>가정</strong>하고 돌려 봅니다. 정책은 SFT 모델에서 출발하고, 응답 60개의 로짓을 직접 고칩니다.</p>
+
+<div class="demo">
+  <h4>데모 3 · 채점자가 있다면: 뽑고, 점수 받고, 고치기</h4>
+  <p class="cap">한 스텝마다 지금 정책에서 답 B개를 뽑아 u*를 보상으로 받고, 위 식대로 로짓을 고칩니다(학습률 0.3). 기준선은 최근 보상의 이동 평균입니다. 오른쪽 격자의 점은 방금 뽑힌 답이고, 초록은 기준선보다 점수가 높아 확률이 오르는 답, 주황은 내리는 답입니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>한 스텝에 뽑는 답 수 B <b id="dAbv"></b></label><input type="range" id="dAb" min="0" max="6" step="1" value="4"></div>
+    <div class="ctrl"><label class="chk"><span><input type="checkbox" id="dAbase" checked> 기준선 b를 뺀다</span></label></div>
+  </div>
+  <div class="btns"><button type="button" id="dAone">한 스텝</button><button type="button" id="dAgo">▶ 300스텝 학습</button><button type="button" id="dAreset">SFT로 되돌리기</button><button type="button" id="dAseed">다른 난수로</button></div>
+  <div class="split">
+    <div><h5>스텝에 따른 E[u*]</h5><canvas id="dAc" height="230"></canvas></div>
+    <div><h5>지금의 정책 π</h5><canvas id="dAh" height="230"></canvas></div>
+  </div>
+  <div class="resp" id="dAr"></div>
+  <div class="readout" id="dAout"></div>
+</div>
+<p>“한 스텝”을 몇 번 눌러 보면 하는 일이 단순하다는 것을 알 수 있습니다. 뽑고, 점수를 받고, 평균보다 나았던 답 쪽으로 확률을 조금 옮깁니다. 300스텝을 돌리면 E[u*]가 SFT의 2.09에서 3.5 근처까지 오릅니다. 2절에서 시연을 200개로 늘려도 넘지 못한 천장을 시연 없이 넘은 것입니다.</p>
+<p>두 가지를 더 볼 수 있습니다.</p>
+<ul>
+  <li><strong>기준선</strong>을 끄고 B = 1로 돌리면 2.7~2.9 근처에서 멈춥니다. 이 세계의 좋은 답들은 보상이 모두 양수라서, 기준선이 없으면 뽑힌 답은 무엇이든 확률이 오릅니다. 처음 몇 번 운 좋게 뽑힌 답이 굳어 버립니다.</li>
+  <li>기준선을 켜도 정책은 “q = 1, 4문장”에 모이고, 진짜 최고인 6문장(u* = 4)까지는 가지 못합니다. SFT가 6문장 답에 준 확률이 0.1%도 안 되어 거의 뽑히지 않기 때문입니다. <strong>뽑아 본 적 없는 답은 좋은지 알 수 없습니다.</strong> 강화학습에서 탐색이라고 부르는 문제이고, RLHF가 아무 모델이 아니라 SFT 모델에서 출발하는 이유이기도 합니다. 출발점이 이미 괜찮은 답 근처에 있어야 합니다.</li>
+</ul>
+<p>기본 설정(B = 16)으로 300스텝이면 답 4,800개를 채점해야 한다는 점도 기억해 두세요. 5절에서 다시 나옵니다.</p>
+
+<!-- ───────── 4 ───────── -->
+<h2 id="s4">4. 그 점수는 누가 주나: 손으로 쓴 보상</h2>
+<p>데모 3은 채점자가 있다고 가정했습니다. 바둑에는 승패가 있고 게임에는 점수판이 있지만, “개구리 이야기를 잘 썼는가”에는 점수판이 없습니다. 그러면 채점 규칙을 직접 쓰면 될까요? 흔히 떠올리는 규칙 두 개로 해 봅니다. 주제어 “개구리”가 몇 번 나오는지, 그리고 글이 얼마나 긴지입니다.</p>
+
+<div class="demo">
+  <h4>데모 4 · 채점 규칙을 손으로 써 보기</h4>
+  <p class="cap">보상 = a × (“개구리”가 나온 횟수) + b × (글자 수 ÷ 30). 응답 60개의 실제 문장에서 세어 계산합니다. 왼쪽 격자는 이 규칙이 매긴 점수(<b>r</b> = 규칙의 1등, <b>u*</b> = 사람이 가장 좋아하는 답), 오른쪽은 응답 60개를 가로 u*, 세로 규칙 점수로 찍은 것입니다. 강화학습이 잘 되면 정책은 결국 규칙의 1등으로 갑니다.</p>
+  <div class="ctrls">
+    <div class="ctrl"><label>“개구리” 횟수의 가중치 a <b id="dBav"></b></label><input type="range" id="dBa" min="0" max="2" step="0.1" value="1"></div>
+    <div class="ctrl"><label>글자 수의 가중치 b <b id="dBbv"></b></label><input type="range" id="dBb" min="-1" max="1" step="0.05" value="0"></div>
+  </div>
+  <div class="btns"><button type="button" id="dBp1">주제어 횟수만</button><button type="button" id="dBp2">글자 수만</button><button type="button" id="dBp3">둘을 더하기</button></div>
+  <div class="split">
+    <div><h5>규칙이 매긴 점수</h5><canvas id="dBg" height="230"></canvas></div>
+    <div><h5>사람의 선호 u* (가로) vs 규칙 점수 (세로)</h5><canvas id="dBc" height="230"></canvas></div>
+  </div>
+  <div class="resp" id="dBr"></div>
+  <div class="readout" id="dBout"></div>
+</div>
+<p>“주제어 횟수만”의 1등은 “개구리는 연못에 있었다”를 열 번 되풀이하는 답입니다. “글자 수만”으로 하면 이야기이기는 하지만 가장 긴 10문장짜리가 1등입니다. 둘을 더하면 더 나빠져서, 이야기는 쓰지 않고 지시문만 열 줄 늘어놓은 답이 1등이 됩니다. 슬라이더를 어디에 두어도 사람이 가장 좋아하는 답은 1등이 되지 않습니다. 이 두 규칙으로는 “이야기다운가”를 잴 수 없기 때문입니다. 규칙을 더 붙이면 나아지겠지만, 최적화는 언제나 규칙이 놓친 틈을 찾아냅니다.</p>
+<p>실제 연구도 같은 벽에서 출발했습니다. Christiano 외(2017)는 많은 과제의 목표가 복잡하거나, 잘 정의되지 않거나, 명시하기 어렵다(“complex, poorly-defined, or hard to specify”)는 점을 서론 첫머리에 적었습니다(1절). Stiennon 외(2020)는 요약 모델을 사람이 쓴 참조 요약을 맞히도록 학습시키고 ROUGE로 평가하는 관행을 두고, 둘 다 우리가 정말 원하는 것인 요약 품질의 거친 대리 지표(“rough proxies”)일 뿐이라고 적었습니다(초록).</p>
+<p>그래서 RLHF는 보상 규칙을 쓰지 않습니다. 좋은 답이 무엇인지 말로 적을 수는 없어도 <strong>보면 아는</strong> 사람에게 묻습니다. 이것이 이름의 뒤쪽 절반, Human Feedback입니다. 남은 질문은 사람에게 <strong>무엇을</strong> 물을 것인가입니다.</p>
+
+
+<!-- ───────── 3 ───────── -->
+<h2 id="s5">5. 쓰는 대신 고르기: Bradley–Terry</h2>
+<p>사람에게 답마다 점수를 매겨 달라고 할 수도 있습니다. 하지만 “이 이야기는 7점 만점에 몇 점인가”는 사람마다, 같은 사람도 날마다 눈금이 다릅니다. 반면 좋은 답을 쓰는 것보다 두 답 중 나은 쪽을 알아보는 것이 훨씬 쉽습니다. Christiano 외(2017)는 이 점을 출발점으로 삼았습니다. 사람이 시범을 보일 수는 없어도 <strong>알아볼 수는 있는</strong> 행동(예: 시뮬레이션 로봇의 백플립)을 사람의 비교만으로 가르쳤고, 백플립은 질문 900개, 1시간이 채 안 걸렸습니다(3.2절). 피드백은 에이전트 상호작용의 1%도 안 되는 분량이었습니다(초록).</p>
+<p>마지막 숫자가 중요합니다. 데모 3에서 본 것처럼 강화학습은 답을 수천 개씩 채점해야 하는데, 그때마다 사람을 부를 수는 없습니다. 그래서 사람의 비교를 조금 모아 <strong>사람처럼 채점하는 모델</strong>을 먼저 학습시키고, 강화학습의 채점은 그 모델에 맡깁니다. 이 절에서는 비교를 숫자로 바꾸는 방법을, 다음 절에서는 그 모델의 학습을 봅니다.</p>
 <p>비교를 숫자로 바꾸는 모델이 <strong>Bradley–Terry</strong>입니다. 각 답에 숨은 점수 r이 있고, 사람이 a를 b보다 고를 확률은 점수 차의 시그모이드라고 가정합니다.</p>
 <div class="eq">
   $$P(a \succ b) = \frac{e^{r(a)}}{e^{r(a)} + e^{r(b)}} = \sigma\big(r(a) - r(b)\big)$$
-  <span class="note">Christiano 외(2017) 식 (1), DPO 논문 식 (1). 확률은 점수 <strong>차</strong>에만 의존하므로 모든 r에 같은 상수를 더해도 변하지 않습니다. 이 사실이 4절(편향 맞추기)과 9절(DPO)에서 다시 쓰입니다.</span>
+  <span class="note">Christiano 외(2017) 식 (1), DPO 논문 식 (1). 확률은 점수 <strong>차</strong>에만 의존하므로 모든 r에 같은 상수를 더해도 변하지 않습니다. 이 사실이 6절(편향 맞추기)과 9절(DPO)에서 다시 쓰입니다.</span>
 </div>
-<p>장난감 라벨러는 \(P(a\succ b) = \sigma\big(s\,(u^*(a)-u^*(b))\big)\)로 고릅니다. s는 라벨러가 얼마나 일관된지를 정합니다. 논문 3.4절에 따르면 학습용 라벨러끼리는 72.6 ± 1.5%, 학습에 참여하지 않은 라벨러끼리는 77.3 ± 1.3% 일치했습니다. 이 페이지는 SFT가 낸 답들의 쌍에서 두 라벨러의 일치율이 정확히 72.6%가 되도록 s를 맞췄습니다.</p>
+<p>장난감 라벨러는 \(P(a\succ b) = \sigma\big(s\,(u^*(a)-u^*(b))\big)\)로 고릅니다. s는 라벨러가 얼마나 일관된지를 정합니다. InstructGPT 논문 3.4절에 따르면 학습용 라벨러끼리는 72.6 ± 1.5%, 학습에 참여하지 않은 라벨러끼리는 77.3 ± 1.3% 일치했습니다. 이 페이지는 SFT가 낸 답들의 쌍에서 두 라벨러의 일치율이 정확히 72.6%가 되도록 s를 맞췄습니다.</p>
 
 <div class="demo">
-  <h4>데모 3 · 두 답을 비교하는 라벨러</h4>
+  <h4>데모 5 · 두 답을 비교하는 라벨러</h4>
   <p class="cap">격자를 클릭하면 A와 B가 번갈아 바뀝니다. “라벨러 40명에게 묻기”는 같은 쌍을 40명에게 보여 주고 표를 셉니다(논문의 라벨러 팀이 약 40명이었습니다, 3.4절). 아래 그래프는 s에 따른 두 라벨러의 일치율입니다.</p>
   <div class="split">
     <div><canvas id="d3g" class="click" height="230"></canvas></div>
@@ -282,7 +354,7 @@ canvas.click{cursor:pointer}
 <p>A와 B의 u* 차이가 작으면 라벨러 표가 거의 반반으로 갈립니다. 그래도 수천 쌍을 모으면 평균적인 경향은 뚜렷해집니다. 72.6%라는 일치율은 낮아 보이지만, Stiennon 외(2020)의 요약 과제에서 연구자끼리의 일치율도 73 ± 4%였습니다(논문 3.4절). Christiano 외는 아예 “사람이 10% 확률로 무작위로 답한다”는 항을 모델에 넣었습니다. 보상 차가 아무리 커도 실수 확률이 0이 되지 않기 때문입니다(2.2.3절).</p>
 
 <!-- ───────── 4 ───────── -->
-<h2 id="s4">4. 비교를 점수로: 보상 모델 학습</h2>
+<h2 id="s6">6. 비교를 점수로: 보상 모델 학습</h2>
 <p>보상 모델(RM)은 프롬프트와 응답을 받아 스칼라 하나를 내는 모델입니다. 논문은 SFT 모델에서 마지막 언임베딩 층을 떼고 스칼라 출력을 달았고, 6B 크기만 썼습니다. 175B RM은 학습이 불안정했고 PPO의 가치 함수로 쓰기에도 부담이 컸기 때문입니다(3.5절, 부록 C.2). Bradley–Terry 가능도를 최대화하는 것이 곧 RM의 손실입니다.</p>
 <div class="eq">
   $$\text{loss}(\theta) = -\frac{1}{\binom{K}{2}}\;\mathbb E_{(x,\,y_w,\,y_l)\sim D}\Big[\log \sigma\big(r_\theta(x, y_w) - r_\theta(x, y_l)\big)\Big]$$
@@ -291,8 +363,8 @@ canvas.click{cursor:pointer}
 <p>왜 쌍을 풀어서 섞지 않을까요? 같은 프롬프트에서 나온 쌍들은 서로 강하게 상관되어 있어서, 섞어 버리면 응답 하나가 K − 1번의 갱신에 쓰이고 RM이 한 에폭 만에 과적합했다고 합니다(3.5절, 각주 5). 묶으면 응답마다 순전파가 한 번이면 되므로(쌍마다 하면 \(\binom K2\)번) 계산도 훨씬 쌉니다. RM은 1에폭, 배치 64 프롬프트로 학습했고, K = 9면 한 배치에 쌍이 최대 64 × 36 = 2,304개입니다(부록 C.2).</p>
 
 <div class="demo">
-  <h4>데모 4 · 순위 데이터로 보상 모델 학습하기</h4>
-  <p class="cap">과제마다 SFT 모델에서 답 K개를 뽑고, 3절의 라벨러가 순위를 매깁니다(같은 답끼리의 쌍은 버림, 부록 C.2의 “ties were dropped”). 보상 모델은 \(r(y) = w_q\,q + w_L\,(L/10)\)인 선형 모델이고, 식 (1)을 경사 하강으로 줄입니다. 오른쪽 격자는 학습된 보상입니다.</p>
+  <h4>데모 6 · 순위 데이터로 보상 모델 학습하기</h4>
+  <p class="cap">과제마다 SFT 모델에서 답 K개를 뽑고, 5절의 라벨러가 순위를 매깁니다(같은 답끼리의 쌍은 버림, 부록 C.2의 “ties were dropped”). 보상 모델은 \(r(y) = w_q\,q + w_L\,(L/10)\)인 선형 모델이고, 식 (1)을 경사 하강으로 줄입니다. 오른쪽 격자는 학습된 보상입니다.</p>
   <div class="ctrls">
     <div class="ctrl"><label>한 과제의 답 수 K <b id="d4kv"></b></label><input type="range" id="d4k" min="4" max="9" step="1" value="6"></div>
     <div class="ctrl"><label>순위 과제 수(프롬프트 수) <b id="d4nv"></b></label><input type="range" id="d4n" min="20" max="600" step="10" value="300"></div>
@@ -312,19 +384,20 @@ canvas.click{cursor:pointer}
   <li>K를 키우면 같은 과제 수로 쌍이 \(\binom K2\)배로 늘어납니다. 라벨러가 답 하나를 더 읽는 비용으로 비교가 여러 개 생깁니다.</li>
 </ul>
 <p>Bradley–Terry 손실은 보상에 상수를 더해도 변하지 않으므로, 논문은 RL에 들어가기 전에 <strong>시연의 평균 보상이 0이 되도록</strong> 편향을 맞췄습니다(3.5절). 이 페이지도 그렇게 합니다. 이후 절은 K = 6, 과제 300개로 학습한 고정된 RM을 씁니다.</p>
+<p>데모 4의 손으로 쓴 규칙과 비교해 보세요. 이 보상 모델도 q와 길이 두 숫자만 보는 단순한 모델이지만, 가중치를 사람이 정하지 않고 <strong>사람의 선택에서 학습</strong>했습니다. 그래서 대체로 맞습니다. 다만 길이처럼 데이터가 덮지 못한 곳에서는 틀립니다. 이 틀린 곳이 8절의 주제가 됩니다.</p>
 
 <!-- ───────── 5 ───────── -->
-<h2 id="s5">5. 보상을 올린다: PPO</h2>
-<p>이제 RM을 보상 함수로 삼아 SFT 모델을 강화학습으로 미세조정합니다. 환경은 무작위 프롬프트를 내밀고, 응답을 받으면 RM 점수를 주고 끝나는 밴딧입니다. 여기에 토큰마다 SFT 모델로부터의 <strong>KL 벌점</strong><sup class="fn" id="fnref1"><a href="#fn1">1</a></sup>을 붙여 RM의 과최적화를 막습니다(3.5절). 사전학습 기울기를 섞는 γ항까지 합친 목적함수가 논문의 식 (2)입니다.</p>
+<h2 id="s7">7. 보상을 올리되 붙잡는다: PPO와 KL</h2>
+<p>이제 3절의 강화학습으로 돌아갑니다. 달라진 것은 채점자입니다. 가정했던 완벽한 채점자 자리에 6절의 RM이 들어갑니다. RM을 보상 함수로 삼아 SFT 모델을 강화학습으로 미세조정합니다. 환경은 무작위 프롬프트를 내밀고, 응답을 받으면 RM 점수를 주고 끝나는 밴딧입니다. 여기에 토큰마다 SFT 모델로부터의 <strong>KL 벌점</strong><sup class="fn" id="fnref1"><a href="#fn1">1</a></sup>을 붙여 RM의 과최적화를 막습니다(3.5절). 사전학습 기울기를 섞는 γ항까지 합친 목적함수가 논문의 식 (2)입니다.</p>
 <div class="eq">
   $$\text{objective}(\phi) = \mathbb E_{(x,y)\sim D_{\pi_\phi^{\text{RL}}}}\Big[r_\theta(x,y) - \beta \log\frac{\pi^{\text{RL}}_\phi(y\mid x)}{\pi^{\text{SFT}}(y\mid x)}\Big] + \gamma\,\mathbb E_{x\sim D_{\text{pretrain}}}\big[\log \pi^{\text{RL}}_\phi(x)\big]$$
   <span class="note">InstructGPT 식 (2). β는 KL 보상 계수, γ는 사전학습 손실 계수. γ = 0이면 “PPO”, γ &gt; 0이면 “PPO-ptx”이고 논문에서 InstructGPT는 PPO-ptx를 말합니다. 논문 값은 β = 0.02, γ = 27.8(부록 C.4).</span>
 </div>
-<p>γ는 7절에서 다루고 여기서는 γ = 0입니다. 장난감 세계에서는 정책을 \(\pi_\theta(y) \propto \pi_{\text{SFT}}(y)\,e^{\theta\cdot\phi(y)}\)로 둡니다. φ(y) = (q, L/10)이고 θ = 0이 곧 SFT 모델입니다. 보상이 φ의 선형 함수이므로 이 두 숫자짜리 정책족 안에 목적함수의 최적해가 정확히 들어 있습니다. 기울기를 계산하면 \(\nabla_\theta J = \mathrm{Cov}_{\pi_\theta}[\phi]\,(w - \beta\theta)\)라서 최적점은 \(\theta^* = w/\beta\)입니다(9절에서 이것이 일반적인 사실의 특수한 경우임을 봅니다).</p>
-<p>PPO는 이 목적을 샘플로 오릅니다. 정책에서 응답을 뽑고, 각 응답의 보상 \(r - \beta\log(\pi/\pi_{\text{SFT}})\)에서 평균을 뺀 어드밴티지로, 비율 \(\rho = \pi_\theta/\pi_{\text{old}}\)를 0.8~1.2 밖으로 밀지 않는 <strong>클립된</strong> 대리 목적을 올립니다. 배치 512, 미니배치 64 × 8, 내부 에폭 1, 클립 0.2는 논문 부록 C.4의 설정 그대로입니다(논문은 가치 함수를 RM에서 초기화해 쓰지만, 한 스텝짜리 밴딧이라 여기서는 배치 평균을 기준선으로 씁니다).</p>
+<p>γ항(사전학습 데이터를 섞어 기존 능력을 지키는 PPO-ptx)은 <a href="https://dev-jonghoonpark.github.io/how-instructgpt-works/">How InstructGPT Works</a>에서 다루고, 여기서는 γ = 0으로 둡니다. 장난감 세계에서는 정책을 \(\pi_\theta(y) \propto \pi_{\text{SFT}}(y)\,e^{\theta\cdot\phi(y)}\)로 둡니다. φ(y) = (q, L/10)이고 θ = 0이 곧 SFT 모델입니다. 보상이 φ의 선형 함수이므로 이 두 숫자짜리 정책족 안에 목적함수의 최적해가 정확히 들어 있습니다. 기울기를 계산하면 \(\nabla_\theta J = \mathrm{Cov}_{\pi_\theta}[\phi]\,(w - \beta\theta)\)라서 최적점은 \(\theta^* = w/\beta\)입니다(9절에서 이것이 일반적인 사실의 특수한 경우임을 봅니다).</p>
+<p>PPO(Schulman 외, 2017)는 3절의 정책 기울기에 안전장치를 하나 단 것입니다. 한 번 뽑은 답으로 여러 번 갱신하되, 한 번에 정책이 너무 많이 바뀌지 않게 막습니다. 정책에서 응답을 뽑고, 각 응답의 보상 \(r - \beta\log(\pi/\pi_{\text{SFT}})\)에서 평균을 뺀 어드밴티지로, 비율 \(\rho = \pi_\theta/\pi_{\text{old}}\)를 0.8~1.2 밖으로 밀지 않는 <strong>클립된</strong> 대리 목적을 올립니다. 배치 512, 미니배치 64 × 8, 내부 에폭 1, 클립 0.2는 논문 부록 C.4의 설정 그대로입니다(논문은 가치 함수를 RM에서 초기화해 쓰지만, 한 스텝짜리 밴딧이라 여기서는 배치 평균을 기준선으로 씁니다).</p>
 
 <div class="demo">
-  <h4>데모 5 · RM에 대해 PPO 돌리기</h4>
+  <h4>데모 7 · RM에 대해 PPO 돌리기</h4>
   <p class="cap">왼쪽은 θ 평면입니다. 배경이 밝을수록 목적함수 \(J(\theta)=\mathbb E[r] - \beta\,\mathrm{KL}\)이 크고, ★가 정확한 최적점 w/β, 선이 PPO의 궤적입니다. 오른쪽은 지금 정책의 분포, 아래는 반복에 따른 RM 점수와 진짜 선호입니다.</p>
   <div class="ctrls">
     <div class="ctrl"><label>KL 계수 β <b id="d5bv"></b></label><input type="range" id="d5b" min="-1" max="1" step="0.01" value="0"></div>
@@ -338,15 +411,15 @@ canvas.click{cursor:pointer}
   <div class="legend"><span><i style="background:var(--s1)"></i>RM 점수 E[r] (SFT 대비)</span><span><i style="background:var(--s3)"></i>진짜 선호 E[u*] (SFT 대비)</span></div>
   <div class="readout" id="d5out"></div>
 </div>
-<p>β = 1에서는 PPO가 20회도 안 되어 ★ 근처에 닿고, RM 점수와 진짜 선호가 함께 오릅니다. 정책은 q = 1 쪽으로, 길이는 4~5문장 쪽으로 옮겨 갑니다. SFT가 시연의 천장에 막혀 있던 것을, 비교로 배운 보상이 넘어선 것입니다. β를 0.3 근처로 낮추고 다시 돌려 보세요. 처음 열댓 번은 진짜 선호도 오르지만, 그 뒤로 RM 점수는 계속 오르는데 <strong>진짜 선호는 내려갑니다</strong>. 다음 절의 주제입니다.</p>
+<p>β = 1에서는 PPO가 20회도 안 되어 ★ 근처에 닿고, RM 점수와 진짜 선호가 함께 오릅니다. 정책은 q = 1 쪽으로, 길이는 4~5문장 쪽으로 옮겨 갑니다. 데모 3과 달리 이 정책은 답 하나하나의 로짓이 아니라 “q를 올려라, 길이를 늘려라”라는 방향 두 개를 배우므로, 거의 뽑히지 않던 긴 답 쪽으로도 확률이 옮겨 갑니다. SFT가 시연의 천장에 막혀 있던 것을, 비교로 배운 보상이 넘어선 것입니다. β를 0.3 근처로 낮추고 다시 돌려 보세요. 처음 열댓 번은 진짜 선호도 오르지만, 그 뒤로 RM 점수는 계속 오르는데 <strong>진짜 선호는 내려갑니다</strong>. 다음 절의 주제입니다.</p>
 
 <!-- ───────── 6 ───────── -->
-<h2 id="s6">6. β와 보상 해킹</h2>
+<h2 id="s8">8. β와 보상 해킹</h2>
 <p>RM은 사람 선호의 <strong>대리</strong>(proxy)입니다. 본 적 있는 답 근처에서는 맞지만, 정책이 RM이 본 적 없는 곳으로 가면 틀린 점수를 줍니다. 그리고 최적화는 RM이 틀린 곳 중 점수를 후하게 주는 곳을 정확히 찾아갑니다. KL 항은 정책이 SFT 근처, 즉 RM이 학습 때 본 분포 근처에 머물게 하는 끈입니다. Stiennon 외는 KL 항이 엔트로피 보너스 역할도 한다고 설명합니다(3.4절).</p>
 <p>장난감 세계에서는 PPO를 기다릴 필요가 없습니다. 최적 정책이 \(\pi_\beta \propto \pi_{\text{SFT}}\,e^{r/\beta}\)이므로 β마다 바로 계산됩니다.</p>
 
 <div class="demo">
-  <h4>데모 6 · β를 내리면 무슨 일이 생기나</h4>
+  <h4>데모 8 · β를 내리면 무슨 일이 생기나</h4>
   <p class="cap">가로축은 정책이 SFT에서 떨어진 거리 KL(π<sub>β</sub> ‖ π<sub>SFT</sub>)(nat), 세로축은 SFT 대비 변화량입니다. β를 줄일수록 점이 오른쪽으로 갑니다.</p>
   <div class="ctrls">
     <div class="ctrl"><label>KL 계수 β <b id="d6bv"></b></label><input type="range" id="d6b" min="-1.5" max="1.3" step="0.01" value="0"></div>
@@ -359,91 +432,32 @@ canvas.click{cursor:pointer}
   <div class="resp" id="d6r"></div>
   <div class="readout" id="d6out"></div>
 </div>
-<p>β가 크면 SFT 그대로라 얻는 것이 없고, β ≈ 0.7에서 진짜 선호가 가장 높으며, β가 0에 가까워지면 정책은 RM의 최댓값인 “q = 1, 10문장” 한 칸으로 무너집니다. 그때의 진짜 선호는 SFT와 거의 같은 수준으로 돌아옵니다. RM 점수만 보면 계속 좋아지고 있었는데도요. 이것이 <strong>보상 해킹</strong>(reward over-optimization)입니다.</p>
+<p>β가 크면 SFT 그대로라 얻는 것이 없고, β ≈ 0.7에서 진짜 선호가 가장 높으며, β가 0에 가까워지면 정책은 RM의 최댓값인 “q = 1, 10문장” 한 칸으로 무너집니다. 그때의 진짜 선호는 SFT와 거의 같은 수준으로 돌아옵니다. RM 점수만 보면 계속 좋아지고 있었는데도요. 이것이 <strong>보상 해킹</strong>(reward over-optimization)입니다. 데모 4에서 손으로 쓴 규칙이 겪은 일과 같은 종류의 일이고, 규칙이 학습된 모델로 바뀌면서 정도가 덜해졌을 뿐입니다.</p>
 <p>논문들도 같은 모양을 봤습니다.</p>
 <ul>
   <li>Stiennon 외 그림 5: 여러 KL 계수로 RM을 최적화했을 때, 가볍게 최적화하면 요약이 좋아지지만 더 밀어붙이면 실제 선호가 RM 예측에서 떨어져 나가고 결국 RM이 사람 선호와 <strong>반대로</strong> 움직였습니다(4.3절).</li>
   <li>InstructGPT 부록 E.7 그림 36: 사전학습 혼합을 쓰더라도 KL 계수 0과 2는 모두 Likert 점수가 나빴고, 최적값은 0.01~0.02 근처였습니다.</li>
-  <li>Gao 외(2022)는 사람 대신 큰 “골드” RM을 두고 이 곡선을 정량화했습니다. \(d=\sqrt{\mathrm{KL}}\)일 때 RL의 골드 점수는 \(R_{\text{RL}}(d) = d\,(\alpha_{\text{RL}} - \beta_{\text{RL}}\log d)\)를 따르고, RM이 클수록 β<sub>RL</sub>이 작아져 꺾이는 지점이 늦어집니다(1절, 3.2절). 흥미롭게도 그들의 설정에서 KL 벌점은 KL–골드 점수 경계를 바꾸지 못하고 <strong>조기 종료</strong>와 같은 효과만 냈습니다(3.6절). 장난감 세계에서도 데모 5의 β = 0.3 궤적이 지나가는 점들은 데모 6 곡선 위의 점들과 같습니다.</li>
+  <li>Gao 외(2022)는 사람 대신 큰 “골드” RM을 두고 이 곡선을 정량화했습니다. \(d=\sqrt{\mathrm{KL}}\)일 때 RL의 골드 점수는 \(R_{\text{RL}}(d) = d\,(\alpha_{\text{RL}} - \beta_{\text{RL}}\log d)\)를 따르고, RM이 클수록 β<sub>RL</sub>이 작아져 꺾이는 지점이 늦어집니다(1절, 3.2절). 흥미롭게도 그들의 설정에서 KL 벌점은 KL–골드 점수 경계를 바꾸지 못하고 <strong>조기 종료</strong>와 같은 효과만 냈습니다(3.6절). 장난감 세계에서도 데모 7의 β = 0.3 궤적이 지나가는 점들은 데모 8 곡선 위의 점들과 같습니다.</li>
 </ul>
-
-<!-- ───────── 7 ───────── -->
-<h2 id="s7">7. ptx와 정렬 세금</h2>
-<p>PPO 모델은 사람 선호는 크게 좋아졌지만 SQuAD, DROP, HellaSwag, WMT 프랑스어→영어 같은 공개 NLP 과제 성능이 GPT-3보다 떨어졌습니다. 정렬하느라 능력에 세금을 낸 셈이라 논문은 이것을 <strong>정렬 세금</strong>(alignment tax)이라고 부릅니다(1절, 4.2절). 세금이 있으면 사람들은 덜 정렬되었지만 더 유능한 모델을 쓰고 싶어지므로, 세금을 없애는 것도 정렬의 일입니다.</p>
-<p>해법이 식 (2)의 γ항입니다. PPO 기울기와 함께 <strong>사전학습 데이터의 로그 가능도</strong> 기울기를 섞습니다. 미니배치마다 두 기울기를 연이어 계산해 더하고, 사전학습 샘플은 RL 에피소드의 8배를 썼습니다(부록 C.4).</p>
-<p>장난감 세계에도 공개 NLP 과제의 대역을 하나 둡니다. 지시가 없고 정답이 짧은(1~2문장) 과제이고, 정책과 <strong>같은 θ</strong>를 공유합니다. 그래서 RLHF가 θ<sub>L</sub>을 키워 “길게 쓰는 버릇”을 들이면 이 과제의 정확도가 떨어집니다.</p>
-
-<div class="demo">
-  <h4>데모 7 · γ로 세금 돌려받기 vs β로 막기</h4>
-  <p class="cap">식 (2)를 θ에 대한 정확한 기울기로 수렴할 때까지 오른 결과입니다. 가로축은 짧은 답 과제의 정확도(사전학습 모델 = 오른쪽 끝 점선), 세로축은 RM 점수입니다. 초록 곡선은 β = 1에 두고 γ를 0 → 32로 올린 것, 주황 곡선은 γ = 0에 두고 β를 1 → 16으로 올린 것입니다.</p>
-  <div class="ctrls">
-    <div class="ctrl"><label>사전학습 계수 γ <b id="d7gv"></b></label><input type="range" id="d7g" min="0" max="32" step="0.5" value="0"></div>
-    <div class="ctrl"><label>KL 계수 β <b id="d7bv"></b></label><input type="range" id="d7b" min="0" max="1.2" step="0.01" value="0"></div>
-  </div>
-  <div class="btns"><button type="button" id="d7p0">PPO (γ = 0, β = 1)</button><button type="button" id="d7p1">PPO-ptx (γ = 8, β = 1)</button><button type="button" id="d7p2">KL만 키우기 (γ = 0, β = 8)</button></div>
-  <canvas id="d7c" height="270"></canvas>
-  <div class="legend"><span><i style="background:var(--s3)"></i>γ를 올리는 경로 (β = 1)</span><span><i style="background:var(--s2)"></i>β를 올리는 경로 (γ = 0)</span><span><i style="background:var(--s1)"></i>지금 설정</span></div>
-  <div class="readout" id="d7out"></div>
-</div>
-<p>PPO(γ = 0)는 짧은 답 과제 정확도가 사전학습 모델의 0.83에서 0.67로 떨어집니다. γ = 8을 주면 정확도는 0.80으로 돌아오고 RM 점수는 일부만 내줍니다. θ<sub>q</sub>(지시 따름)는 거의 그대로 두고 θ<sub>L</sub>(길이)만 되돌리기 때문입니다. 같은 정확도를 β로 맞추려면 β = 8 정도가 필요하고, 그러면 SFT 대비 RM 점수 향상이 PPO의 +1.32에서 +0.22로 거의 사라집니다(γ = 8일 때는 +0.91). β는 모든 방향을 똑같이 붙잡지만, γ는 사전학습 분포가 신경 쓰는 방향만 붙잡습니다.</p>
-<p>논문 부록 E.6이 바로 이 비교입니다. 1.3B 모델에서 γ ≥ 20이면 SQuADv2와 DROP의 퇴보가 회복되었고 검증 보상은 조금만 줄었습니다(그림 33). γ = 27.8 하나가 1.3B부터 175B까지 잘 맞았습니다. 반대로 γ = 0에서 KL 계수를 기본값의 100배인 2.0까지 올려도 퇴보는 고쳐지지 않았고 검증 보상만 크게 줄었습니다(그림 34). 아래는 175B 모델의 few-shot 결과입니다(부록 표 14).</p>
-<div class="tw"><table>
-  <thead><tr><th>과제 (175B, few-shot)</th><th class="num">GPT-3</th><th class="num">PPO</th><th class="num">PPO-ptx</th></tr></thead>
-  <tbody>
-  <tr><td>SQuADv2 (F1)</td><td class="num">69.75</td><td class="num">51.95</td><td class="num">69.93</td></tr>
-  <tr><td>DROP (F1)</td><td class="num">35.27</td><td class="num">27.78</td><td class="num">33.34</td></tr>
-  <tr><td>HellaSwag (정확도)</td><td class="num">0.791</td><td class="num">0.759</td><td class="num">0.820</td></tr>
-  <tr><td>WMT15 FR→EN (BLEU)</td><td class="num">39.93</td><td class="num">26.58</td><td class="num">36.76</td></tr>
-  </tbody>
-</table></div>
-<p>PPO-ptx는 HellaSwag에서는 GPT-3를 넘었지만 DROP, SQuADv2(zero-shot), 번역에서는 여전히 뒤처졌다고 논문은 적습니다(4.2절). 세금이 사라진 것이 아니라 크게 줄어든 것입니다.</p>
-
-<!-- ───────── 8 ───────── -->
-<h2 id="s8">8. 결과: 1.3B가 175B를 이긴다</h2>
-<p>평가의 주 지표는 학습에 쓰이지 않은 고객의 프롬프트에 대한 <strong>라벨러 선호</strong>입니다. 각 모델의 출력이 175B SFT 모델의 출력보다 선호된 비율(승률)을 잽니다(3.6절). 논문 그림 1이 그 결과이고, 초록의 문장이 여기서 나옵니다. <strong>1.3B InstructGPT의 출력이 100배 큰 175B GPT-3의 출력보다 선호되었다.</strong></p>
-
-<div class="demo">
-  <h4>데모 8 · 그림 1 다시 그리기와 Bradley–Terry로 맞대결 추정</h4>
-  <p class="cap">점들은 논문 그림 1을 픽셀 좌표로 읽은 근삿값(±0.01)입니다. 모두 같은 기준(175B SFT)에 대한 승률이므로, Bradley–Terry를 가정하면 \(r = \mathrm{logit}(\text{승률})\)로 점수를 매겨 임의의 두 모델의 맞대결 승률 \(\sigma(r_A - r_B)\)를 추정할 수 있습니다. 논문이 직접 잰 값과 비교해 보세요.</p>
-  <canvas id="d8c" height="270"></canvas>
-  <div class="legend" id="d8leg"></div>
-  <div class="sel">A <select id="d8a"></select> vs B <select id="d8b"></select></div>
-  <div class="btns"><button type="button" id="d8p1">1.3B PPO-ptx vs 175B GPT</button><button type="button" id="d8p2">175B PPO-ptx vs 175B GPT</button><button type="button" id="d8p3">175B PPO-ptx vs 175B GPT (prompted)</button></div>
-  <div class="readout" id="d8out"></div>
-</div>
-<p>175B PPO-ptx와 175B GPT-3의 맞대결은 그림만으로 추정하면 86%이고 논문이 직접 잰 값은 85 ± 3%, few-shot 프롬프트를 준 GPT-3와는 추정 74%, 실측 71 ± 4%입니다(1절, 4.1절). 3절에서 만든 Bradley–Terry 가정이 실제 사람 평가에서도 꽤 잘 맞는다는 뜻입니다. 같은 방식으로 1.3B PPO-ptx와 175B GPT-3를 붙이면 약 78%가 나옵니다.</p>
-<div class="tw"><table>
-  <thead><tr><th>측정</th><th>결과</th><th>출처</th></tr></thead>
-  <tbody>
-  <tr><td>175B InstructGPT vs 175B GPT-3 / few-shot GPT-3</td><td>85 ± 3% / 71 ± 4% 선호</td><td>1절, 4.1절</td></tr>
-  <tr><td>175B InstructGPT vs FLAN / T0로 미세조정한 175B</td><td>78 ± 4% / 79 ± 4% 선호</td><td>4.1절</td></tr>
-  <tr><td>닫힌 영역 과제의 환각률</td><td>InstructGPT 21% vs GPT-3 41%</td><td>1절</td></tr>
-  <tr><td>TruthfulQA 진실하고 유익한 답</td><td>GPT-3의 약 2배</td><td>1절, 그림 6</td></tr>
-  <tr><td>RealToxicityPrompts (“정중하게” 지시 시)</td><td>유해 출력 약 25% 감소, 편향(Winogender·CrowS-Pairs)은 개선 없음</td><td>1절, 4.2절</td></tr>
-  <tr><td>학습 비용</td><td>175B SFT 4.9, 175B PPO-ptx 60 petaflop/s-day vs GPT-3 사전학습 3,640</td><td>5.1절</td></tr>
-  </tbody>
-</table></div>
-<p>마지막 줄이 실무적으로 가장 큰 메시지입니다. SFT와 PPO-ptx 학습에 든 계산을 합쳐도 사전학습의 2%가 안 되는데, 효과는 모델을 100배 키운 것보다 컸습니다. 저자들은 적어도 지금은 기존 모델의 정렬에 투자하는 것이 더 큰 모델을 학습하는 것보다 비용 효율적이라고 적었습니다(5.1절).</p>
-<p>한계도 분명히 적혀 있습니다. InstructGPT는 여전히 지시를 놓치고, 사실을 지어내고, 간단한 질문에 길게 얼버무리고, 거짓 전제를 알아채지 못합니다(4.3절). 그리고 이 모델이 맞춘 대상은 “인류의 가치”가 아니라 <strong>약 40명의 라벨러와 연구자</strong>의 선호입니다(1절, 5.2절). 학습에 참여하지 않은 라벨러도 비슷한 비율로 InstructGPT를 선호했다는 것(그림 3)이 그나마의 근거입니다.</p>
 
 <!-- ───────── 9 ───────── -->
 <h2 id="s9">9. DPO: 같은 목적함수의 닫힌 해</h2>
-<p>5절에서 장난감 정책족의 최적점이 θ* = w/β라는 것을 봤습니다. 이것은 우연이 아닙니다. Rafailov 외(2023)는 RLHF의 목적함수(KL 제약이 붙은 보상 최대화)의 최적 정책이 <strong>어떤 보상에 대해서든</strong> 닫힌 꼴로 적힌다는 데서 출발합니다.</p>
+<p>7절에서 장난감 정책족의 최적점이 θ* = w/β라는 것을 봤습니다. 이것은 우연이 아닙니다. Rafailov 외(2023)는 RLHF의 목적함수(KL 제약이 붙은 보상 최대화)의 최적 정책이 <strong>어떤 보상에 대해서든</strong> 닫힌 꼴로 적힌다는 데서 출발합니다.</p>
 <div class="eq">
   $$\max_{\pi_\theta}\ \mathbb E_{x\sim D,\,y\sim\pi_\theta}\big[r(x,y)\big] - \beta\,D_{\mathrm{KL}}\big[\pi_\theta(y\mid x)\,\|\,\pi_{\text{ref}}(y\mid x)\big]
   \quad\Longrightarrow\quad
   \pi_r(y\mid x) = \frac{1}{Z(x)}\,\pi_{\text{ref}}(y\mid x)\,\exp\!\Big(\frac{1}{\beta}r(x,y)\Big)$$
   <span class="note">DPO 논문 식 (3), (4). \(Z(x)=\sum_y \pi_{\text{ref}}(y\mid x)\exp(r(x,y)/\beta)\). 유도는 부록 A.1: 목적함수가 \(-\beta\,\mathrm{KL}(\pi\,\|\,\pi_r)\)에 x만의 상수를 더한 것으로 정리되기 때문입니다. π<sub>ref</sub>는 보통 π<sub>SFT</sub>.</span>
 </div>
-<p>양변에 로그를 취하면 보상을 정책으로 쓸 수 있습니다. \(r(x,y) = \beta\log\frac{\pi_r(y\mid x)}{\pi_{\text{ref}}(y\mid x)} + \beta\log Z(x)\) (식 5). Z(x)는 계산하기 어렵지만, Bradley–Terry는 점수 <strong>차</strong>만 쓰므로 같은 x의 두 답을 빼면 Z(x)가 사라집니다. 남는 것은 정책만으로 된 선호 확률이고, 이것을 4절의 RM 손실 자리에 넣은 것이 DPO 손실입니다.</p>
+<p>양변에 로그를 취하면 보상을 정책으로 쓸 수 있습니다. \(r(x,y) = \beta\log\frac{\pi_r(y\mid x)}{\pi_{\text{ref}}(y\mid x)} + \beta\log Z(x)\) (식 5). Z(x)는 계산하기 어렵지만, Bradley–Terry는 점수 <strong>차</strong>만 쓰므로 같은 x의 두 답을 빼면 Z(x)가 사라집니다. 남는 것은 정책만으로 된 선호 확률이고, 이것을 6절의 RM 손실 자리에 넣은 것이 DPO 손실입니다.</p>
 <div class="eq">
   $$\mathcal L_{\text{DPO}}(\pi_\theta;\pi_{\text{ref}}) = -\,\mathbb E_{(x,y_w,y_l)\sim D}\Big[\log\sigma\Big(\beta\log\frac{\pi_\theta(y_w\mid x)}{\pi_{\text{ref}}(y_w\mid x)} - \beta\log\frac{\pi_\theta(y_l\mid x)}{\pi_{\text{ref}}(y_l\mid x)}\Big)\Big]$$
-  <span class="note">DPO 논문 식 (7). 보상 모델도, 샘플링도, RL 루프도 없이 비교 데이터에 대한 분류 손실 하나로 정책을 학습합니다. 기울기는 암묵적 보상 \(\hat r_\theta = \beta\log(\pi_\theta/\pi_{\text{ref}})\)가 순서를 틀릴수록 큰 가중치 \(\sigma(\hat r_\theta(y_l)-\hat r_\theta(y_w))\)를 받습니다(4절).</span>
+  <span class="note">DPO 논문 식 (7). 보상 모델도, 샘플링도, RL 루프도 없이 비교 데이터에 대한 분류 손실 하나로 정책을 학습합니다. 기울기는 암묵적 보상 \(\hat r_\theta = \beta\log(\pi_\theta/\pi_{\text{ref}})\)가 순서를 틀릴수록 큰 가중치 \(\sigma(\hat r_\theta(y_l)-\hat r_\theta(y_w))\)를 받습니다(DPO 논문 4절).</span>
 </div>
 
 <div class="demo">
   <h4>데모 9 · 같은 비교 데이터, 세 가지 길</h4>
-  <p class="cap">4절에서 RM을 학습한 바로 그 순위 데이터(과제 300개, K = 6)로 DPO를 학습합니다. θ 평면에 ★(RM을 학습한 뒤 닫힌 해 w/β), ◆(RM에 대해 PPO 80회), 선(DPO의 경사 하강 궤적)을 함께 그립니다. 오른쪽 그래프는 DPO 손실과, 4절 RM의 손실 값(점선)입니다.</p>
+  <p class="cap">6절에서 RM을 학습한 바로 그 순위 데이터(과제 300개, K = 6)로 DPO를 학습합니다. θ 평면에 ★(RM을 학습한 뒤 닫힌 해 w/β), ◆(RM에 대해 PPO 80회), 선(DPO의 경사 하강 궤적)을 함께 그립니다. 오른쪽 그래프는 DPO 손실과, 6절 RM의 손실 값(점선)입니다.</p>
   <div class="ctrls">
     <div class="ctrl"><label>β <b id="d9bv"></b></label><input type="range" id="d9b" min="-1" max="1" step="0.01" value="0"></div>
   </div>
@@ -455,12 +469,32 @@ canvas.click{cursor:pointer}
   <div class="legend"><span><i style="background:var(--warn)"></i>★ RM + 닫힌 해</span><span><i style="background:var(--s4)"></i>◆ RM + PPO</span><span><i style="background:var(--s1)"></i>DPO 궤적</span></div>
   <div class="readout" id="d9out"></div>
 </div>
-<p>DPO는 ★에 정확히 도착합니다. 학습이 끝난 뒤 βθ<sub>DPO</sub>는 RM의 가중치 w와 소수점까지 같고, DPO 손실의 최솟값도 RM 손실의 최솟값과 같습니다. 이 정책족에서는 DPO 손실이 변수만 βθ로 바꾼 RM 손실이기 때문입니다. 논문 5.1절의 제목 그대로 “언어 모델이 사실은 보상 모델”입니다.</p>
-<p>여기서 놓치기 쉬운 점이 하나 있습니다. DPO가 도착하는 곳은 RLHF 목적함수의 최적해와 <strong>같은 곳</strong>입니다. β를 0.3으로 내리면 DPO도 6절의 보상 해킹 지점, 길이 10문장 쪽으로 갑니다. DPO가 없앤 것은 RM과 PPO라는 <strong>과정</strong>이지, RM이 틀린 곳을 따라가는 <strong>목적</strong>이 아닙니다. 또 DPO는 π<sub>SFT</sub>에서 미리 뽑아 둔 비교 데이터로만 학습하는 오프라인 방법이라, 논문 3.1절의 “최신 정책에서 비교를 더 모아 RM과 정책을 다시 학습하는” 반복은 따로 해 줘야 합니다.</p>
+<p>DPO는 ★에 정확히 도착합니다. 학습이 끝난 뒤 βθ<sub>DPO</sub>는 RM의 가중치 w와 소수점까지 같고, DPO 손실의 최솟값도 RM 손실의 최솟값과 같습니다. 이 정책족에서는 DPO 손실이 변수만 βθ로 바꾼 RM 손실이기 때문입니다. DPO 논문 부제 그대로 “언어 모델이 사실은 보상 모델”입니다.</p>
+<p>여기서 놓치기 쉬운 점이 하나 있습니다. DPO가 도착하는 곳은 RLHF 목적함수의 최적해와 <strong>같은 곳</strong>입니다. β를 0.3으로 내리면 DPO도 8절의 보상 해킹 지점, 길이 10문장 쪽으로 갑니다. DPO가 없앤 것은 RM과 PPO라는 <strong>과정</strong>이지, RM이 틀린 곳을 따라가는 <strong>목적</strong>이 아닙니다. 또 DPO는 π<sub>SFT</sub>에서 미리 뽑아 둔 비교 데이터로만 학습하는 오프라인 방법이라, InstructGPT 논문 3.1절의 “최신 정책에서 비교를 더 모아 RM과 정책을 다시 학습하는” 반복은 따로 해 줘야 합니다.</p>
 <p>실험에서 DPO는 TL;DR 요약에서 온도 0일 때 기준 요약 대비 승률 약 61%로, 최적 온도의 PPO(57%)보다 높았고 샘플링 온도에도 덜 민감했습니다(DPO 6.2절). 감성 생성 과제에서는 같은 KL에서 PPO보다 높은 보상을 얻어 보상–KL 경계가 PPO를 앞섰습니다(6.1절, 그림 2).</p>
 
 <!-- ───────── 10 ───────── -->
-<h2 id="s10">10. 확인 퀴즈</h2>
+<h2 id="s10">10. 한 장 정리</h2>
+<p>RLHF라는 이름을 다시 풀어 봅니다. <strong>RL</strong>은 뽑고, 점수 받고, 고치는 학습입니다(3·7절). <strong>HF</strong>는 그 점수의 출처가 사람이라는 뜻이고, 사람에게는 점수가 아니라 비교를 묻고 그 비교로 채점 모델을 만듭니다(5·6절).</p>
+<div class="tw"><table>
+  <thead><tr><th>단계</th><th>사람이 하는 일</th><th>학습되는 것</th><th>손실 또는 목적</th></tr></thead>
+  <tbody>
+  <tr><td>① SFT</td><td>좋은 답을 직접 쓴다</td><td>정책 π<sub>SFT</sub></td><td>\(-\log\pi(y\mid x)\)</td></tr>
+  <tr><td>② 보상 모델</td><td>모델이 낸 답들을 비교한다</td><td>채점 모델 r<sub>θ</sub></td><td>\(-\log\sigma(r_w - r_l)\)</td></tr>
+  <tr><td>③ 강화학습(PPO)</td><td>없음. RM이 대신 채점한다</td><td>정책 π<sub>RL</sub></td><td>\(\mathbb E[r] - \beta\,\mathrm{KL}(\pi\,\|\,\pi_{\text{SFT}})\)</td></tr>
+  <tr><td>②+③ 대신 DPO</td><td>②와 같은 비교</td><td>정책을 바로</td><td>\(-\log\sigma(\hat r_w - \hat r_l)\), \(\hat r = \beta\log\frac{\pi}{\pi_{\text{ref}}}\)</td></tr>
+  </tbody>
+</table></div>
+<p>기억해 둘 것은 세 가지입니다.</p>
+<ul>
+  <li><strong>보상 모델은 대리</strong>입니다. 사람의 선호 자체가 아니라 그것을 흉내 낸 모델이고, 본 적 없는 곳에서는 틀립니다. 최적화를 세게 할수록 틀린 곳으로 갑니다(8절).</li>
+  <li><strong>KL 항은 안전줄</strong>입니다. 정책을 보상 모델이 믿을 만한 범위, 곧 SFT 근처에 묶어 둡니다. β는 얼마나 멀리 가도 되는지를 정합니다.</li>
+  <li><strong>맞추는 대상은 라벨러</strong>입니다. InstructGPT가 맞춘 것은 약 40명의 라벨러와 그들에게 지침을 준 연구자의 선호입니다(1절, 5.2절). “사람의 피드백”이 누구의 피드백인지는 방법 바깥에서 정해집니다.</li>
+</ul>
+<p>더 읽을거리입니다. 실제 논문이 이 과정을 어떤 데이터와 설정으로 돌렸고 결과가 어땠는지는 <a href="https://dev-jonghoonpark.github.io/how-instructgpt-works/">How InstructGPT Works</a>에 있습니다. 반대로 정답을 프로그램으로 검사할 수 있는 문제에서는 사람 대신 규칙이 보상을 줄 수 있는데, 그 경우는 <a href="https://dev-jonghoonpark.github.io/how-deepseek-r1-works/">How DeepSeek-R1 Works</a>에서 볼 수 있습니다.</p>
+
+<!-- ───────── 11 ───────── -->
+<h2 id="s11">11. 확인 퀴즈</h2>
 <div id="quiz"></div>
 <p class="quiz-score" id="quizScore"></p>
 
@@ -468,7 +502,7 @@ canvas.click{cursor:pointer}
 <h2>덧붙임</h2>
 <ol>
 <li id="fn1">
-<p><strong>KL 발산</strong> \(D_{\mathrm{KL}}(\pi\,\|\,\pi_{\text{SFT}}) = \sum_y \pi(y)\log\frac{\pi(y)}{\pi_{\text{SFT}}(y)}\)은 π에서 뽑은 답이 π<sub>SFT</sub>에게 평균적으로 얼마나 “뜻밖”인지를 잽니다. 0이면 두 분포가 같습니다. 식 (2)의 \(\beta\log(\pi/\pi_{\text{SFT}})\)를 정책에서 뽑은 샘플로 평균하면 정확히 β·KL이 되므로, 논문은 이 벌점을 보상에서 바로 빼 줍니다. 토큰마다 빼면 응답 전체의 로그 비율이 토큰별 로그 비율의 합이라 결과는 같습니다. 데모 6의 KL 축 끝(약 8.5)은 SFT가 “q = 1, 10문장” 칸에 준 확률의 −log입니다. 정책이 그 한 칸으로 무너지면 KL이 정확히 그 값이 됩니다. <a class="back" href="#fnref1" aria-label="본문으로 돌아가기">↩</a></p>
+<p><strong>KL 발산</strong> \(D_{\mathrm{KL}}(\pi\,\|\,\pi_{\text{SFT}}) = \sum_y \pi(y)\log\frac{\pi(y)}{\pi_{\text{SFT}}(y)}\)은 π에서 뽑은 답이 π<sub>SFT</sub>에게 평균적으로 얼마나 “뜻밖”인지를 잽니다. 0이면 두 분포가 같습니다. 식 (2)의 \(\beta\log(\pi/\pi_{\text{SFT}})\)를 정책에서 뽑은 샘플로 평균하면 정확히 β·KL이 되므로, 논문은 이 벌점을 보상에서 바로 빼 줍니다. 토큰마다 빼면 응답 전체의 로그 비율이 토큰별 로그 비율의 합이라 결과는 같습니다. 데모 8의 KL 축 끝(약 8.5)은 SFT가 “q = 1, 10문장” 칸에 준 확률의 −log입니다. 정책이 그 한 칸으로 무너지면 KL이 정확히 그 값이 됩니다. <a class="back" href="#fnref1" aria-label="본문으로 돌아가기">↩</a></p>
 </li>
 </ol>
 </section>
@@ -481,6 +515,7 @@ canvas.click{cursor:pointer}
 <li>Stiennon 외 (2020), <em>Learning to summarize from human feedback</em>, NeurIPS 2020 — <a href="https://arxiv.org/abs/2009.01325" target="_blank" rel="noopener">arXiv:2009.01325</a></li>
 <li>Gao, Schulman &amp; Hilton (2022), <em>Scaling Laws for Reward Model Overoptimization</em> — <a href="https://arxiv.org/abs/2210.10760" target="_blank" rel="noopener">arXiv:2210.10760</a></li>
 <li>Rafailov 외 (2023), <em>Direct Preference Optimization: Your Language Model is Secretly a Reward Model</em>, NeurIPS 2023 — <a href="https://arxiv.org/abs/2305.18290" target="_blank" rel="noopener">arXiv:2305.18290</a></li>
+<li>Williams (1992), <em>Simple statistical gradient-following algorithms for connectionist reinforcement learning</em>, Machine Learning 8 — <a href="https://doi.org/10.1007/BF00992696" target="_blank" rel="noopener">doi:10.1007/BF00992696</a></li>
 <li>Schulman 외 (2017), <em>Proximal Policy Optimization Algorithms</em> — <a href="https://arxiv.org/abs/1707.06347" target="_blank" rel="noopener">arXiv:1707.06347</a></li>
 </ul>
 <p style="margin-top:18px"><a href="https://github.com/dev-jonghoonpark/how-ai-works">how-ai-works</a> 시리즈 · 모든 계산은 브라우저에서 실시간으로 이루어집니다.</p>
@@ -563,6 +598,12 @@ function dpoGrad(T,th,beta){var g=[0,0],l=0,n=0;T.forEach(function(t){var P=t.pa
   P.forEach(function(pr){var a=Y[pr[0]].f,b=Y[pr[1]].f,d0=a[0]-b[0],d1=a[1]-b[1],h=beta*(th[0]*d0+th[1]*d1),c=1-sig(h);gl[0]+=beta*c*d0;gl[1]+=beta*c*d1;ll+=Math.log(1+Math.exp(-h));});
   g[0]+=gl[0]/P.length;g[1]+=gl[1]/P.length;l+=ll/P.length;});return {g:[g[0]/n,g[1]/n],loss:l/n};}
 if(typeof module!=='undefined')module.exports={Y:Y,N:N,U:U,PPRE:PPRE,PDEMO:PDEMO,PSFT:PSFT,SLAB:SLAB,WRM:WRM,RBIAS:RBIAS,RM_TRAIN:RM_TRAIN,RM_VAL:RM_VAL,tilt:tilt,stats:stats,PPO:PPO,solveObj:solveObj,accB:accB,dpoGrad:dpoGrad,rmAcc:rmAcc,uAcc:uAcc,agreement:agreement,Ex:Ex,sampleN:sampleN,ceLoss:ceLoss,sftTarget:sftTarget,sftStep:sftStep,LPRE:LPRE,softmax:softmax,makeTasks:makeTasks,trainRM:trainRM,rmGrad:rmGrad,KLd:KLd,rRM:rRM};
+/* 정책 기울기(REINFORCE): 표 형태 정책(응답 60개의 로짓). 기준선 b0를 뺀 점수만큼 뽑힌 답의 로그 확률을 올린다 */
+function pgStep(th,B,lr,b0,r,rew){var p=softmax(th),idx=[],R=[],adv=[],mu=0,g=new Array(N).fill(0),b,k;
+  for(b=0;b<B;b++){var i=sampleCat(p,r);idx.push(i);R.push(rew[i]);mu+=rew[i]/B;}
+  for(b=0;b<B;b++){var a=R[b]-b0;adv.push(a);for(k=0;k<N;k++)g[k]+=a*((k===idx[b]?1:0)-p[k])/B;}
+  for(k=0;k<N;k++)th[k]+=lr*g[k];return {idx:idx,R:R,adv:adv,mu:mu};}
+if(typeof module!=='undefined'){module.exports.pgStep=pgStep;module.exports.LSFT=LSFT;module.exports.rng=rng;module.exports.UY=UY;}
 var $=function(s){return document.querySelector(s);};
 var cssCache={};
 function css(v){return v in cssCache?cssCache[v]:(cssCache[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim());}
@@ -810,52 +851,55 @@ function drawD6(){var b=betaOf($('#d6b'));$('#d6bv').textContent=b<0.1?fmt(b,3):
 }
 $('#d6b').addEventListener('input',onFrame(drawD6));
 
-/* ══════ 데모 7 · ptx ══════ */
-var ACC0=accB([0,0]);
-var D7=(function(){var gpath=[],bpath=[],g,b;
-  [0,0.5,1,2,3,4,6,8,12,16,24,32].forEach(function(g){var th=solveObj(1,g),s=stats(tilt(th));gpath.push([accB(th),s.proxy-BASEST.proxy,g]);});
-  [1,1.5,2,3,4,6,8,12,16].forEach(function(b){var th=solveObj(b,0),s=stats(tilt(th));bpath.push([accB(th),s.proxy-BASEST.proxy,b]);});
-  return {g:gpath,b:bpath};})();
-var d7cache={};
-function drawD7(){var g=+$('#d7g').value,b=betaOf($('#d7b'));$('#d7gv').textContent=fmt(g,1);$('#d7bv').textContent=fmt(b);
-  var key=g+'|'+b;if(!d7cache[key])d7cache[key]=solveObj(b,g);var th=d7cache[key],s=stats(tilt(th)),a=accB(th),dp=s.proxy-BASEST.proxy;
-  chart($('#d7c'),{xmin:0.6,xmax:0.85,ymin:-0.2,ymax:1.4,xticks:[0.6,0.65,0.7,0.75,0.8,0.85],yticks:[0,0.4,0.8,1.2],xfmt:function(v){return Math.round(v*100)+'%';},xlab:'짧은 답 과제 정확도',
-    vlines:[{x:ACC0,color:css('--muted'),label:'사전학습'}],hlines:[{y:0,color:css('--muted'),dash:[],label:'SFT의 RM 점수',left:true}],
-    series:[{pts:D7.g.map(function(r){return [r[0],r[1]];}),color:css('--s3'),dots:true},{pts:D7.b.map(function(r){return [r[0],r[1]];}),color:css('--s2'),dots:true}],
-    marks:[{x:a,y:dp,color:css('--s1'),r:7,ring:true}]});
-  $('#d7out').innerHTML='<span>θ<sub>q</sub>, θ<sub>L</sub><b>'+fmt(th[0])+', '+fmt(th[1])+'</b></span><span>짧은 답 정확도<b>'+fmt(100*a,1)+'% <small style="font-size:12px;color:var(--muted)">(사전학습 '+fmt(100*ACC0,1)+'%)</small></b></span>'+
-    '<span>Δ RM 점수<b>'+sgn(dp)+'</b></span><span>Δ 진짜 선호<b>'+sgn(s.gold-BASEST.gold)+'</b></span><span>평균 길이<b>'+fmt(s.L,1)+'</b></span>';
+/* ══════ 데모 3(새) · 정책 기울기 ══════ */
+var DA_B=[1,2,4,8,16,32,64],dA={},dAseed=9,dAanim=null,SFT_U=Ex(PSFT,function(y){return U(y);}),UBEST=UY.indexOf(Math.max.apply(null,UY));
+function dAReset(){if(dAanim){clearInterval(dAanim);dAanim=null;}dA={th:LSFT.slice(),r:rng(dAseed),it:0,n:0,bl:SFT_U,curve:[[0,SFT_U]],last:null};drawDA();}
+function dAStep(){var B=DA_B[+$('#dAb').value],s=pgStep(dA.th,B,0.3,$('#dAbase').checked?dA.bl:0,dA.r,UY);
+  dA.last={s:s,b:$('#dAbase').checked?dA.bl:0};dA.bl=0.9*dA.bl+0.1*s.mu;dA.it++;dA.n+=B;dA.curve.push([dA.it,Ex(softmax(dA.th),function(y){return U(y);})]);}
+function drawDA(){var B=DA_B[+$('#dAb').value];$('#dAbv').textContent=B;var p=softmax(dA.th),mx=Math.max(300,300*Math.ceil(dA.it/300));
+  chart($('#dAc'),{xmin:0,xmax:mx,ymin:1.5,ymax:4.2,xticks:[0,Math.round(mx/3),Math.round(2*mx/3),mx],yticks:[2,3,4],xlab:'스텝',
+    hlines:[{y:SFT_U,color:css('--muted'),label:'SFT'},{y:UY[UBEST],color:css('--s3'),label:'가장 좋은 답의 u*'}],series:[{pts:dA.curve,color:css('--s1')}]});
+  var dots=[];if(dA.last)dA.last.s.idx.forEach(function(i,k){dots.push({i:i,color:css(dA.last.s.adv[k]>=0?'--s3':'--s2'),r:4});});
+  drawGrid($('#dAh'),distColor(p),{dots:dots,marks:[{i:UBEST,color:css('--s3'),label:'u*'}]});
+  var mode=p.indexOf(Math.max.apply(null,p));
+  if(dA.last){var i0=dA.last.s.idx[0],a0=dA.last.s.adv[0];
+    $('#dAr').innerHTML=respHTML(i0,' · 보상 '+fmt(UY[i0])+' − 기준선 '+fmt(dA.last.b)+' = '+sgn(a0)+' → 이 답의 확률을 '+(a0>=0?'올린다':'내린다')+(dA.last.s.idx.length>1?' (방금 뽑힌 '+dA.last.s.idx.length+'개 중 첫 번째)':''));}
+  else $('#dAr').innerHTML='<span class="meta">아직 뽑은 답이 없습니다. “한 스텝”을 눌러 보세요.</span>';
+  $('#dAout').innerHTML='<span>스텝 / 채점한 답<b>'+dA.it+' / '+dA.n.toLocaleString('en-US')+'개</b></span><span>E[u*]<b>'+fmt(dA.curve[dA.curve.length-1][1])+' <small style="font-size:12px;color:var(--muted)">(SFT '+fmt(SFT_U)+')</small></b></span>'+
+    '<span>가장 흔한 답<b>q = '+fmt(Y[mode].q,1)+', '+Y[mode].L+'문장 ('+fmt(100*p[mode],0)+'%)</b></span><span>가장 좋은 답(6문장)의 확률<b>'+fmt(100*p[UBEST],2)+'%</b></span><span>기준선 b<b>'+($('#dAbase').checked?fmt(dA.bl):'0 (끔)')+'</b></span>';
 }
-['#d7g','#d7b'].forEach(function(s){$(s).addEventListener('input',onFrame(drawD7));});
-function d7Set(g,b){$('#d7g').value=g;$('#d7b').value=Math.log10(b);drawD7();}
-$('#d7p0').addEventListener('click',function(){d7Set(0,1);});
-$('#d7p1').addEventListener('click',function(){d7Set(8,1);});
-$('#d7p2').addEventListener('click',function(){d7Set(0,8);});
+$('#dAb').addEventListener('input',onFrame(drawDA));
+$('#dAbase').addEventListener('change',drawDA);
+$('#dAone').addEventListener('click',function(){dAStep();drawDA();});
+$('#dAreset').addEventListener('click',dAReset);
+$('#dAseed').addEventListener('click',function(){dAseed++;dAReset();});
+$('#dAgo').addEventListener('click',function(){if(dAanim){clearInterval(dAanim);dAanim=null;}var end=dA.it+300;
+  dAanim=setInterval(function(){for(var k=0;k<5&&dA.it<end;k++)dAStep();drawDA();if(dA.it>=end){clearInterval(dAanim);dAanim=null;}},30);});
 
-/* ══════ 데모 8 · 그림 1 ══════ */
-/* 논문 그림 1을 픽셀 좌표로 읽은 값: 175B SFT 대비 승률 (1.3B, 6B, 175B) */
-var FIG1=[['PPO-ptx',[0.527,0.554,0.659],'--s8'],['PPO',[0.522,0.577,0.625],'--warn'],['SFT',[0.348,0.403,0.500],'--s3'],['GPT (prompted)',[0.227,0.266,0.410],'--s4'],['GPT',[0.141,0.192,0.240],'--s1']];
-var SIZES=['1.3B','6B','175B'],SIZEN=[1.3,6,175];
-var D8OPTS=[];FIG1.forEach(function(m,mi){SIZES.forEach(function(sz,si){D8OPTS.push({label:sz+' '+m[0],mi:mi,si:si,p:m[1][si]});});});
-['#d8a','#d8b'].forEach(function(s){$(s).innerHTML=D8OPTS.map(function(o,k){return '<option value="'+k+'">'+o.label+'</option>';}).join('');});
-var KNOWN={'175B PPO-ptx|175B GPT':'85 ± 3%','175B PPO-ptx|175B GPT (prompted)':'71 ± 4%'};
-function d8Find(l){for(var k=0;k<D8OPTS.length;k++)if(D8OPTS[k].label===l)return k;return 0;}
-function drawD8(){var A=D8OPTS[+$('#d8a').value],B=D8OPTS[+$('#d8b').value];
-  var ch=chart($('#d8c'),{xmin:1,xmax:300,xlog:true,ymin:0.1,ymax:0.72,xticks:SIZEN,xfmt:function(v){return v+'B';},yticks:[0.2,0.3,0.4,0.5,0.6,0.7],xlab:'모델 크기 (로그)',
-    hlines:[{y:0.5,color:css('--axis'),label:'175B SFT와 동률'}],
-    series:FIG1.map(function(m){return {pts:m[1].map(function(v,k){return [SIZEN[k],v];}),color:css(m[2]),dots:true};}),
-    marks:[{x:SIZEN[A.si],y:A.p,color:css(FIG1[A.mi][2]),r:8,ring:true,label:'A',align:'right'},{x:SIZEN[B.si],y:B.p,color:css(FIG1[B.mi][2]),r:8,ring:true,label:'B',align:'right'}]});
-  $('#d8leg').innerHTML=FIG1.map(function(m){return '<span><i style="background:var('+m[2]+')"></i>'+m[0]+'</span>';}).join('');
-  var rA=logit(A.p),rB=logit(B.p),pab=sig(rA-rB),kn=KNOWN[A.label+'|'+B.label];
-  $('#d8out').innerHTML='<span>A의 점수 logit(승률)<b>'+sgn(rA)+'</b></span><span>B의 점수 logit(승률)<b>'+sgn(rB)+'</b></span>'+
-    '<span>추정 P(A ≻ B)<b>'+fmt(100*pab,1)+'%</b></span>'+(kn?'<span>논문이 직접 잰 값<b>'+kn+'</b></span>':'')+
-    '<span>파라미터 비<b>'+(A.si===B.si?'같은 크기':SIZEN[B.si]/SIZEN[A.si]>=1?fmt(SIZEN[B.si]/SIZEN[A.si],0)+'× 작은 A':fmt(SIZEN[A.si]/SIZEN[B.si],0)+'× 큰 A')+'</b></span>';
+/* ══════ 데모 4(새) · 손으로 쓴 보상 ══════ */
+var FROG=Y.map(function(y,i){return (respText(i).match(/개구리/g)||[]).length;}),CHARS=Y.map(function(y,i){return respText(i).length;});
+function drawDB(){var a=+$('#dBa').value,b=+$('#dBb').value;$('#dBav').textContent=fmt(a,1);$('#dBbv').textContent=fmt(b);
+  var rv=Y.map(function(y,i){return a*FROG[i]+b*CHARS[i]/30;}),m=rv.reduce(function(x,y){return x+y;},0)/N;
+  var best=rv.indexOf(Math.max.apply(null,rv)),flat=Math.max.apply(null,rv)===Math.min.apply(null,rv);
+  drawGrid($('#dBg'),flat?function(){return hexA(css('--s1'),0.06);}:divColor(rv.map(function(v){return v-m;})),{marks:flat?[{i:UBEST,color:css('--s3'),label:'u*'}]:[{i:best,color:css('--s2'),label:'r'},{i:UBEST,color:css('--s3'),label:'u*'}]});
+  var lo=Math.min.apply(null,rv),hi=Math.max.apply(null,rv);if(hi-lo<1e-9){lo-=1;hi+=1;}var pad=(hi-lo)*0.08;
+  var mk=Y.map(function(y,i){return {x:UY[i],y:rv[i],color:hexA(css('--s1'),0.55),r:3.5};});
+  if(!flat)mk.push({x:UY[best],y:rv[best],color:css('--s2'),r:6,ring:true,label:'규칙의 1등',align:UY[best]>1?'right':'left'});
+  mk.push({x:UY[UBEST],y:rv[UBEST],color:css('--s3'),r:6,ring:true,label:'사람의 1등',align:'right'});
+  chart($('#dBc'),{xmin:-3.5,xmax:4.3,ymin:lo-pad,ymax:hi+pad*2.2,xticks:[-3,-2,-1,0,1,2,3,4],yticks:[],xlab:'사람의 선호 u*',marks:mk});
+  var su=0,sr=0,suu=0,srr=0,sur=0;for(var i=0;i<N;i++){su+=UY[i];sr+=rv[i];}su/=N;sr/=N;for(i=0;i<N;i++){suu+=(UY[i]-su)*(UY[i]-su);srr+=(rv[i]-sr)*(rv[i]-sr);sur+=(UY[i]-su)*(rv[i]-sr);}
+  var corr=srr>1e-12?sur/Math.sqrt(suu*srr):0,rank=1;for(i=0;i<N;i++)if(UY[i]>UY[best]+1e-9)rank++;
+  if(flat){$('#dBr').innerHTML='<span class="meta">가중치가 모두 0이라 모든 답이 같은 점수를 받습니다.</span>';
+    $('#dBout').innerHTML='<span>규칙 점수와 u*의 상관계수<b>—</b></span>';return;}
+  $('#dBr').innerHTML=respHTML(best,' · “개구리” '+FROG[best]+'번 · '+CHARS[best]+'자 · 규칙의 1등');
+  $('#dBout').innerHTML='<span>규칙의 1등<b>q = '+fmt(Y[best].q,1)+', '+Y[best].L+'문장</b></span><span>그 답의 u*<b>'+fmt(UY[best])+' <small style="font-size:12px;color:var(--muted)">(최고 '+fmt(UY[UBEST])+')</small></b></span>'+
+    '<span>그 답의 사람 선호 순위<b>'+rank+' / 60위</b></span><span>사람의 1등이 규칙에서 받은 순위<b>'+(1+rv.filter(function(v){return v>rv[UBEST]+1e-9;}).length)+' / 60위</b></span><span>규칙 점수와 u*의 상관계수<b>'+fmt(corr)+'</b></span>';
 }
-['#d8a','#d8b'].forEach(function(s){$(s).addEventListener('change',drawD8);});
-function d8Set(a,b){$('#d8a').value=d8Find(a);$('#d8b').value=d8Find(b);drawD8();}
-$('#d8p1').addEventListener('click',function(){d8Set('1.3B PPO-ptx','175B GPT');});
-$('#d8p2').addEventListener('click',function(){d8Set('175B PPO-ptx','175B GPT');});
-$('#d8p3').addEventListener('click',function(){d8Set('175B PPO-ptx','175B GPT (prompted)');});
+['#dBa','#dBb'].forEach(function(s){$(s).addEventListener('input',onFrame(drawDB));});
+function dBSet(a,b){$('#dBa').value=a;$('#dBb').value=b;drawDB();}
+$('#dBp1').addEventListener('click',function(){dBSet(1,0);});
+$('#dBp2').addEventListener('click',function(){dBSet(0,1);});
+$('#dBp3').addEventListener('click',function(){dBSet(1,1);});
 
 /* ══════ 데모 9 · DPO ══════ */
 var d9th=[0,0],d9path=[[0,0]],d9loss=[],d9anim=null,d9step=0,d9ppo=null;
@@ -866,7 +910,7 @@ function d9Reset(){if(d9anim){cancelAnimationFrame(d9anim);d9anim=null;}
 function drawD9(){var b=betaOf($('#d9b'));$('#d9bv').textContent=fmt(b);
   thetaPlane($('#d9t'),b,{paths:[{pts:d9path,color:css('--s1')}],diamond:d9ppo});
   chart($('#d9c'),{xmin:0,xmax:3000,ymin:0.4,ymax:0.72,xticks:[0,1000,2000,3000],yticks:[0.4,0.5,0.6,0.7],xlab:'DPO 경사 하강 스텝',
-    hlines:[{y:RMLOSS,color:css('--muted'),label:'4절 RM 손실의 최솟값'}],series:[{pts:d9loss,color:css('--s1')}]});
+    hlines:[{y:RMLOSS,color:css('--muted'),label:'6절 RM 손실의 최솟값'}],series:[{pts:d9loss,color:css('--s1')}]});
   var last=d9loss[d9loss.length-1][1],sP=stats(tilt(d9th));
   $('#d9out').innerHTML='<span>β · θ<sub>DPO</sub><b>'+fmt(b*d9th[0],3)+', '+fmt(b*d9th[1],3)+'</b></span><span>RM 가중치 w<b>'+fmt(WRM[0],3)+', '+fmt(WRM[1],3)+'</b></span>'+
     '<span>DPO 손실 / RM 손실<b>'+fmt(last,4)+' / '+fmt(RMLOSS,4)+'</b></span><span>DPO 정책의 평균 길이<b>'+fmt(sP.L,1)+'문장</b></span><span>Δ 진짜 선호<b>'+sgn(sP.gold-BASEST.gold)+'</b></span>';
@@ -883,18 +927,18 @@ $('#d9go').addEventListener('click',function(){var b=betaOf($('#d9b'));if(d9anim
 var QZ=[
  {q:'RLHF에서 라벨러가 하는 일 중, SFT의 “시연 쓰기”와 비교해 RM 단계의 핵심은?',o:['더 긴 정답을 직접 쓴다','모델이 낸 답들 중 어느 것이 나은지 순위를 매긴다','모델의 가중치를 직접 고친다'],a:1,
   e:'좋은 답을 쓰는 것보다 알아보는 것이 쉽습니다. 데모 2처럼 흉내 내기는 시연 수준에 막히지만, 비교로 배운 보상은 시연보다 나은 답(장난감 세계에서는 더 긴 답)을 가리킬 수 있습니다.'},
+ {q:'정책 기울기(3절의 식)로 학습하려면 보상 r에 무엇이 필요한가?',o:['r이 응답에 대해 미분 가능해야 한다','뽑힌 답에 숫자를 매겨 줄 수만 있으면 된다','모든 답에 대한 r의 정답 표가 미리 있어야 한다'],a:1,
+  e:'기울기는 log π에만 걸리고 r은 가중치로만 들어갑니다. 그래서 사람의 판단처럼 미분할 수 없는 것도 보상이 될 수 있습니다. 대신 뽑아 보지 않은 답에 대해서는 아무것도 배우지 못합니다.'},
+ {q:'데모 4에서 “개구리가 나온 횟수”만을 보상으로 삼으면 1등이 되는 답은?',o:['사람이 가장 좋아하는 6문장짜리 이야기','“개구리는 연못에 있었다”를 되풀이하는 10문장짜리 답','가장 짧은 답'],a:1,
+  e:'규칙이 재는 것(주제어 횟수)과 우리가 원하는 것(좋은 이야기)이 다르면 최적화는 규칙 쪽으로 갑니다. 보상을 손으로 쓰기 어려워서 RLHF는 사람의 비교에서 보상을 학습합니다.'},
  {q:'InstructGPT가 K개 답의 순위에서 나온 C(K,2)쌍을 섞지 않고 한 배치 원소로 묶은 이유로 논문이 든 것은?',o:['쌍들이 서로 상관되어 섞으면 한 에폭 만에 과적합했고, 묶으면 응답마다 순전파 한 번으로 충분해서','Bradley–Terry가 쌍 단위로는 정의되지 않아서','GPU 메모리에 쌍 하나만 들어가서'],a:0,
   e:'3.5절: 섞으면 응답 하나가 K−1번의 갱신에 쓰여 과적합했고, 묶으면 K번의 순전파로 C(K,2)쌍을 모두 계산합니다(쌍마다 하면 2·C(K,2)번).'},
  {q:'보상 모델 손실은 모든 보상에 같은 상수를 더해도 변하지 않는다. 논문은 이 자유도를 어떻게 처리했나?',o:['상수를 학습 파라미터로 따로 둔다','보상을 0~1로 자른다','RL 전에 라벨러 시연의 평균 보상이 0이 되도록 편향을 맞춘다'],a:2,
   e:'Bradley–Terry 확률은 점수 차 σ(r_w − r_l)에만 의존합니다. 3.5절은 시연의 평균 점수가 0이 되도록 편향을 정규화한 뒤 RL을 시작합니다.'},
- {q:'KL 계수 β를 0에 가깝게 줄이면 데모 6에서 무슨 일이 생기나?',o:['RM 점수와 진짜 선호가 함께 계속 오른다','정책이 SFT로 돌아간다','RM 점수는 계속 오르지만 진짜 선호는 정점을 지나 SFT 수준까지 떨어진다'],a:2,
+ {q:'KL 계수 β를 0에 가깝게 줄이면 데모 8에서 무슨 일이 생기나?',o:['RM 점수와 진짜 선호가 함께 계속 오른다','정책이 SFT로 돌아간다','RM 점수는 계속 오르지만 진짜 선호는 정점을 지나 SFT 수준까지 떨어진다'],a:2,
   e:'최적 정책 π_SFT·exp(r/β)가 RM의 최댓값(q = 1, 10문장)으로 무너집니다. RM이 학습 분포 밖에서 “길수록 좋다”고 잘못 외삽한 곳입니다. Stiennon 외 그림 5, Gao 외가 본 과최적화가 이것입니다.'},
- {q:'PPO-ptx의 γ항이 KL 계수 β를 키우는 것보다 정렬 세금을 줄이는 데 나았던 이유에 가장 가까운 것은?',o:['γ항은 계산이 더 싸서','β는 모든 방향의 변화를 똑같이 붙잡지만, γ항은 사전학습 분포의 가능도를 해치는 방향만 붙잡아서','γ항이 보상 모델을 다시 학습시켜서'],a:1,
-  e:'부록 E.6: γ ≥ 20(최종 27.8)이면 SQuADv2·DROP 퇴보가 회복되고 검증 보상은 조금만 줄었지만, γ = 0에서 β를 기본값의 100배인 2.0으로 올려도 퇴보는 고쳐지지 않고 보상만 크게 줄었습니다.'},
  {q:'DPO가 보상 모델 없이 학습할 수 있는 핵심 근거는?',o:['KL 제약 보상 최대화의 최적해가 π_ref·exp(r/β)/Z(x)라서 r을 정책의 로그 비율로 쓸 수 있고, Bradley–Terry에서는 점수 차만 쓰므로 Z(x)가 상쇄된다','DPO는 보상 대신 정답 문장을 쓰기 때문','PPO보다 학습률이 커서'],a:0,
-  e:'DPO 식 (4)~(7). 그래서 DPO의 도착점은 RLHF 목적함수의 최적해와 같습니다. 데모 9에서 β를 낮추면 DPO도 보상 해킹 지점으로 가는 이유입니다.'},
- {q:'InstructGPT 논문 초록의 대표 결과는?',o:['1.3B InstructGPT의 출력이 100배 큰 175B GPT-3의 출력보다 선호되었다','175B InstructGPT가 1.3B GPT-3보다 선호되었다','InstructGPT는 모든 공개 NLP 과제에서 GPT-3를 앞섰다'],a:0,
-  e:'그림 1에서 1.3B PPO-ptx의 승률(약 0.53)이 175B GPT(약 0.24)보다 높습니다. 공개 NLP 과제는 PPO-ptx로도 DROP·SQuADv2·번역에서 여전히 뒤처졌습니다(4.2절).'}
+  e:'DPO 식 (4)~(7). 그래서 DPO의 도착점은 RLHF 목적함수의 최적해와 같습니다. 데모 9에서 β를 낮추면 DPO도 보상 해킹 지점으로 가는 이유입니다.'}
 ];
 (function(){
   var box=$('#quiz'),score=0,done=0;
@@ -913,7 +957,7 @@ var QZ=[
 })();
 
 /* ══════ 테마·초기화 ══════ */
-function drawAll(){drawD1();drawD2();drawD3();drawD4();drawD5();drawD6();drawD7();drawD8();drawD9();}
+function drawAll(){drawD1();drawD2();drawDA();drawDB();drawD3();drawD4();drawD5();drawD6();drawD9();}
 var tbtn=$('#themeBtn');
 if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark');
 function syncBtn(){tbtn.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'◑ 라이트':'◐ 다크';}
@@ -921,7 +965,7 @@ tbtn.addEventListener('click',function(){var d=document.documentElement.getAttri
   document.documentElement.setAttribute('data-theme',d?'light':'dark');cssCache={};$('#d5t')._key=null;$('#d9t')._key=null;syncBtn();drawAll();});
 syncBtn();
 $('#d3s').value=SLAB;
-d2Run();d4Init();d5Reset();d8Set('1.3B PPO-ptx','175B GPT');d9Reset();drawAll();
+d2Run();dAReset();d4Init();d5Reset();d9Reset();drawAll();
 var rz,lastW=document.documentElement.clientWidth;
 window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(function(){
   var w=document.documentElement.clientWidth;if(w===lastW)return;lastW=w;drawAll();},120);});
